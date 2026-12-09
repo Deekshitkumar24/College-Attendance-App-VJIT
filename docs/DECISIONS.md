@@ -111,7 +111,14 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 - **Date:** 2026-12-09
 - **Status:** DEFAULT, not yet confirmed
 - **Context:** CI must verify `GUARD-01`, `GUARD-02`, lint, typecheck, build, migrations, unit tests, integration tests, and E2E tests without Docker or `services:` blocks (`BUILD_PLAN.md` §17.6).
-- **Decision:** Use **GitHub Actions** (`.github/workflows/ci.yml`) installing PostgreSQL 16 and Redis natively on `ubuntu-latest` via `apt-get`, plus a `windows-latest` job installing PostgreSQL 16 and Memurai Developer via Chocolatey and executing checks in PowerShell (`pwsh`).
+- **Decision:** Use **GitHub Actions** (`.github/workflows/ci.yml`) installing PostgreSQL and Redis natively on `ubuntu-latest` (Ubuntu 26.04 `resolute`) via `apt-get`, plus a `windows-latest` job executing native Windows PowerShell (`pwsh`) guard, lint, typecheck, build, and unit tests.
+- **Verification Evidence:**
+  - Repository: `https://github.com/Deekshitkumar24/College-Attendance-App-VJIT`
+  - Run URL: `https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48285004072`
+  - Run ID: `48285004072`
+  - Branch: `main`
+  - Commit SHA: `b12aef75df6a98d4fa9831b61b561f18aadbacda`
+  - Result: `completed` / `success` (both `Ubuntu Native Services` and `Windows PowerShell` jobs passed)
 - **Consequences:** Zero container dependencies in CI; matches Windows local development scripts.
 
 ### ADR-004: Prisma 7.10.1 Stable and Non-Owner Application Role (`attendpro_app`)
