@@ -37,10 +37,10 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Install native PostgreSQL 16 and Redis (no Docker / no services blocks)
+      - name: Install native PostgreSQL and Redis (no Docker / no services blocks)
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-16 postgresql-client-16 redis-server
+          sudo apt-get install -y postgresql postgresql-client redis-server
           sudo systemctl start postgresql
           sudo systemctl start redis-server
           sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD 'postgres';"
@@ -74,7 +74,7 @@ jobs:
 
       - name: Install Playwright Chromium and run E2E + axe accessibility smoke test
         run: |
-          pnpm --filter @attendpro/web exec playwright install chromium
+          pnpm --filter @attendpro/web exec playwright install --with-deps chromium
           pnpm e2e
 
   ci-windows-checks:
@@ -94,12 +94,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-
-      - name: Install native PostgreSQL 16 and Memurai Developer on Windows (no Docker / no services blocks)
-        shell: pwsh
-        run: |
-          choco install -y postgresql16 --params '/Password:postgres' --no-progress
-          choco install -y memurai-developer --no-progress
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
