@@ -40,6 +40,20 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 | D-25 | Default export format | Excel | DEFAULT, not yet confirmed |
 | D-26 | Fortnight halves | 1st to 15th and 16th to month-end | DEFAULT, not yet confirmed |
 | D-27 | Absentee email content | Roll number and full name; no parent contact | DEFAULT, not yet confirmed |
+| D-28 | Common report mailbox | Receives every period report for its scope; content matches Principal email (absentee table with roll numbers and names, no parent contact) unless owner chooses "counts only" before M8 | DEFAULT, not yet confirmed |
+| D-29 | Transition and absentee ratios | Defined per `Master Build Prompt v2` Part J.5 (`Ab / Total strength × 100`, transition exceptions / prior present × 100) | DEFAULT, not yet confirmed |
+| D-30 | Transition ratio label | Interface label is "Period transition ratio" (not "bunk ratio"), aligned with `D-21` | DEFAULT, not yet confirmed |
+| D-31 | Auto-assignment | At publish, each generated session is assigned to the faculty named in its timetable slot; no other automatic assignment | DEFAULT, not yet confirmed |
+| G-01 | Forgot password | Single-use reset link valid for 30 minutes; revokes all user sessions (`M1`) | DEFAULT, not yet confirmed |
+| G-02 | First Main Admin | One-time setup command (`npm run admin:bootstrap`), disabled after first admin (`M1`) | DEFAULT, not yet confirmed |
+| G-03 | MFA recovery codes | Ten single-use hashed recovery codes shown once at enrolment (`M1`) | DEFAULT, not yet confirmed |
+| G-04 | Role switcher | Header role switcher for multi-role accounts (`M1`) | DEFAULT, not yet confirmed |
+| G-05 | "Auto-generated response" | Automatic submission receipts, absentee emails, and generated workbooks (`Q-05` blocks `PLAN-M5`) | DEFAULT, not yet confirmed |
+| G-06 | Student one-time code | 6-digit OTP via email (10 min expiry, max 5 attempts) until SMS DLT templates approved (`M1`) | DEFAULT, not yet confirmed |
+| G-07 | Promotion and graduation | Transfers in `M2`; year-end promotion deferred to `M9` unless owner asks earlier (`Q-08`) | DEFAULT, not yet confirmed |
+| G-08 | Student profile edits | In-charge may edit name, roll no, contact and parent fields with audit (`M2`) | DEFAULT, not yet confirmed |
+| G-09 | Attendance statuses | Statuses configurable from `M2`; full versioned policy screen in `M7` | DEFAULT, not yet confirmed |
+| G-10 | Production health endpoint | Production `/api/v1/health` exposes only `up` / `down` per dependency (`M9`) | DEFAULT, not yet confirmed |
 
 ---
 
@@ -100,7 +114,7 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 
 ### ADR-002: TypeScript 7.0.2 for `tsc` Checks with TypeScript 6.0.3 Compatibility Alias
 - **Date:** 2026-12-09
-- **Status:** CONFIRMED (Technical constraint per `BUILD_PLAN.md` §17.5)
+- **Status:** DEFAULT, not yet confirmed (technical necessity; awaiting owner confirmation)
 - **Context:** Installing `typescript@7.0.2` alone caused two verified failures:
   1. `pnpm --filter @attendpro/api build` (`nest build`): `Error: The installed TypeScript version (7.0.2) does not expose the programmatic compiler API that the Nest CLI requires. TypeScript 7.0 ships the "tsc" executable only; the compiler API is expected to return in 7.1.`
   2. `pnpm lint` (`eslint .`): `Error: typescript-eslint does not support TS 7.0. Please see https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0 to run typescript-eslint using the TS 6 API.`
@@ -109,21 +123,18 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 
 ### ADR-003: CI Platform — GitHub Actions with Native Runner Services
 - **Date:** 2026-12-09
-- **Status:** DEFAULT, not yet confirmed
+- **Status:** CONFIRMED (Owner confirmed on 2026-12-09: `"ADR-001 and ADR-003 CONFIRMED (owner confirmed)"`)
 - **Context:** CI must verify `GUARD-01`, `GUARD-02`, lint, typecheck, build, migrations, unit tests, integration tests, and E2E tests without Docker or `services:` blocks (`BUILD_PLAN.md` §17.6).
 - **Decision:** Use **GitHub Actions** (`.github/workflows/ci.yml`) installing PostgreSQL and Redis natively on `ubuntu-latest` (Ubuntu 26.04 `resolute`) via `apt-get`, plus a `windows-latest` job executing native Windows PowerShell (`pwsh`) guard, lint, typecheck, build, and unit tests.
 - **Verification Evidence:**
   - Repository: `https://github.com/Deekshitkumar24/College-Attendance-App-VJIT`
-  - Run URL: `https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48285004072`
-  - Run ID: `48285004072`
-  - Branch: `main`
-  - Commit SHA: `b12aef75df6a98d4fa9831b61b561f18aadbacda`
-  - Result: `completed` / `success` (both `Ubuntu Native Services` and `Windows PowerShell` jobs passed)
+  - Baseline CI Run: ID `48285004072` (`https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48285004072`), branch `main`, commit `b12aef75df6a98d4fa9831b61b561f18aadbacda` -> `completed` / `success`
+  - Latest M0 Run: ID `48287542395` (`https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48287542395`), branch `main`, commit `16faffb60a5052b3cc4dc6a32bb3fabb39f53e1e` -> `completed` / `success`
 - **Consequences:** Zero container dependencies in CI; matches Windows local development scripts.
 
 ### ADR-004: Prisma 7.10.1 Stable and Non-Owner Application Role (`attendpro_app`)
 - **Date:** 2026-12-09
-- **Status:** CONFIRMED
+- **Status:** DEFAULT, not yet confirmed (technical necessity; awaiting owner confirmation)
 - **Context:** The npm `latest` tag for `prisma` currently resolves to `8.0.0-rc.42` (a release candidate), while `AGENTS.md` requires a non-owner database role so PostgreSQL RLS applies.
 - **Decision:** Pin `prisma`, `@prisma/client`, and `@prisma/adapter-pg` to `7.10.1` (latest stable 7.x). `scripts/db-migrate.mjs` and `scripts/test-int.mjs` apply migrations as the admin role and grant table privileges to the non-owner `attendpro_app` role (`NOBYPASSRLS`) used by `DATABASE_URL` and `TEST_DATABASE_URL`.
 - **Consequences:** RLS policies added in M1 will automatically apply to all application and integration test queries.
@@ -134,3 +145,11 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 - **Context:** `BUILD_PLAN.md` section 18 lists the hosting account and region decision (`D-13`) as needed by M0.
 - **Decision:** Record `D-13` provisionally as India-region managed cloud running non-container Node processes with managed PostgreSQL 16, managed Redis 7, and S3-compatible object storage (`BUILD_PLAN.md` §17.1).
 - **Consequences:** Ready for staging/production provisioning once the Head of IT confirms the cloud account and provider.
+
+---
+
+## Known issues
+
+| ID | Severity | Area | Description | Why it is safe for now | Target |
+|---|---|---|---|---|---|
+| KI-001 | **S4** (Low) | `pnpm install` / ESLint peer dependency | `apps/web` depends on `eslint-config-next@16.5.1`, which declares peer `eslint@^2 \|\| ^3 \|\| ^4 \|\| ^5 \|\| ^6 \|\| ^7 \|\| ^8 \|\| ^9`, while the root workspace installs `eslint@10.16.0` (causing an unmet peer-dependency warning during `pnpm install`). | Root `eslint.config.mjs` uses ESLint 10 flat config with `@eslint/js@10.0.1` and `typescript-eslint@8.75.0` directly rather than loading `eslint-config-next`. `pnpm lint` passes across all workspaces with exit code `0` and zero lint errors or warnings. Revisit if `eslint-config-next` adds `eslint@^10` support or Next-specific lint rules are imported later. | Track post-M0 |

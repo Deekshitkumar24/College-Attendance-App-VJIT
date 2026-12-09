@@ -5,7 +5,10 @@ import { defineConfig, devices } from '@playwright/test';
 const rootDir = path.resolve(process.cwd(), '../..');
 const systemChromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const useSystemChrome =
-  !process.env.CI && process.platform === 'win32' && fs.existsSync(systemChromePath);
+  !process.env.CI &&
+  !process.env.PLAYWRIGHT_BROWSERS_PATH &&
+  process.platform === 'win32' &&
+  fs.existsSync(systemChromePath);
 
 export default defineConfig({
   testDir: './e2e',
