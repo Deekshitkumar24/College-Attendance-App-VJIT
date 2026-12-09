@@ -19,6 +19,9 @@
     "e2e": "pnpm --filter @attendpro/web e2e",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:seed:dev": "node scripts/db-seed-dev.mjs",
+    "admin:bootstrap:prepare": "node scripts/admin-bootstrap-prepare.mjs",
+    "admin:bootstrap": "node scripts/admin-bootstrap.mjs",
+    "mfa:rotate-keys": "node scripts/mfa-rotate-keys.mjs",
     "guard:mock": "node scripts/guard-mock-data.mjs",
     "guard:mock:test": "node scripts/guard-mock-data.test.mjs"
   },

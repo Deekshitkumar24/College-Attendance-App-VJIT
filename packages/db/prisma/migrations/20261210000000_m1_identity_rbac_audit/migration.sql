@@ -648,7 +648,7 @@ BEGIN
       false,
       CASE WHEN v_new_attempts >= 5 THEN 'CHALLENGE_LOCKED'::text ELSE 'INVALID_TOKEN'::text END,
       NULL::uuid,
-      pg_catalog.greatest(0, 5 - v_new_attempts);
+      GREATEST(0, 5 - v_new_attempts);
     RETURN;
   END IF;
 
@@ -656,7 +656,7 @@ BEGIN
      OR p_full_name IS NULL OR pg_catalog.btrim(p_full_name) = ''
      OR p_password_hash IS NULL OR pg_catalog.btrim(p_password_hash) = ''
      OR p_mfa_secret_enc IS NULL OR pg_catalog.btrim(p_mfa_secret_enc) = '' THEN
-    RETURN QUERY SELECT false, 'INVALID_ADMIN_INPUT'::text, NULL::uuid, pg_catalog.greatest(0, 5 - v_challenge.failed_attempts);
+    RETURN QUERY SELECT false, 'INVALID_ADMIN_INPUT'::text, NULL::uuid, GREATEST(0, 5 - v_challenge.failed_attempts);
     RETURN;
   END IF;
 
@@ -1209,7 +1209,7 @@ CREATE POLICY guardian_student_links_select_policy ON "guardian_student_links"
       AND EXISTS (
         SELECT 1
         FROM public.guardian_consents gc
-        WHERE gc.link_id = id
+        WHERE gc.link_id = guardian_student_links.id
           AND gc.guardian_user_id = guardian_student_links.guardian_user_id
           AND gc.consent_status = 'GRANTED'
           AND gc.revoked_at IS NULL
