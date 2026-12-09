@@ -28,9 +28,10 @@ function replaceDbInUrl(baseUrl, dbName) {
 async function main() {
   const adminBaseUrl =
     process.env.DATABASE_ADMIN_URL || 'postgresql://postgres@localhost:5432/postgres';
-  const testDbUrl =
-    process.env.TEST_DATABASE_URL ||
-    'postgresql://attendpro_app:attendpro_dev_local_only@localhost:5432/attendpro_test?schema=public';
+  const testDbUrl = process.env.TEST_DATABASE_URL;
+  if (!testDbUrl) {
+    throw new Error('TEST_DATABASE_URL is required. Copy .env.example to .env and configure it.');
+  }
 
   const parsedTest = new URL(testDbUrl);
   const testDbName = assertSafeIdentifier(parsedTest.pathname.replace(/^\//, ''), 'testDatabase');

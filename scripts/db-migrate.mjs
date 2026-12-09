@@ -91,9 +91,10 @@ async function grantAppPrivileges(targetAdminUrl, appUser) {
 
 async function main() {
   const adminUrl = process.env.DATABASE_ADMIN_URL || 'postgresql://postgres@localhost:5432/postgres';
-  const targetUrl =
-    process.env.DATABASE_URL ||
-    'postgresql://attendpro_app:attendpro_dev_local_only@localhost:5432/attendpro?schema=public';
+  const targetUrl = process.env.DATABASE_URL;
+  if (!targetUrl) {
+    throw new Error('DATABASE_URL is required. Copy .env.example to .env and configure it.');
+  }
 
   const { dbName, appUser } = await ensureRoleAndDatabase(adminUrl, targetUrl);
   const targetAdminUrl = buildAdminUrlForDb(adminUrl, dbName);
