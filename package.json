@@ -35,6 +35,8 @@
     "typescript-eslint": "8.75.0",
     "typescript-v7": "npm:typescript@7.0.2",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "argon2": "0.45.2"
   }
 }
-
