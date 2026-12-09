@@ -1,7 +1,7 @@
 # STATUS.md
 
-Milestone: M0 (OPEN — Mailpit verified; blocked on Memurai Developer elevated install and GitHub remote configuration)
-Last updated: 2026-12-09 (15:35 IST)
+Milestone: M0 (OPEN — Mailpit verified; blocked on Memurai Developer installation and GitHub remote configuration)
+Last updated: 2026-12-09 (15:53 IST)
 
 ## Done
 - Initialized `.gitignore` (ignores `.env`, `node_modules/`, `dist/`, `.next/`, `.turbo/`, `coverage/`, `.local-storage/`), `.gitattributes`, `.env.example`, and git repository (`main`).
@@ -19,9 +19,9 @@ Last updated: 2026-12-09 (15:35 IST)
 - Recorded all default decisions (`D-01`–`D-27`, all `DEFAULT, not yet confirmed` except `D-07` superseded by `D-22`), dependency justifications, and ADRs (`ADR-001`–`ADR-005`) in `docs/DECISIONS.md`.
 
 ## Not done / M0 sign-off blockers
-1. **Redis / Memurai Developer (Phase 2A & Phase 3):** Not installed on this machine (`Get-Service *memurai*` returned no service; `C:\Program Files\Memurai` does not exist; `127.0.0.1:6379` `TcpTestSucceeded: False`). Official installer is `Memurai.MemuraiDeveloper 4.1.2` (`Memurai-Developer-v4.1.2.msi`), which requires Administrator/UAC elevation (`IsAdministrator: False`) to register its Windows service, and drive `C:` currently has only `68,743,168` bytes (`~65.5 MB`) free (whereas `E:` has `143,807,897,600` bytes / `~133.9 GB` free).
-2. **Full `status: ok` health check (Phase 4):** With PostgreSQL, `.local-storage/`, and Mailpit all `up`, `GET /api/v1/health` still returns `status: "degraded"` solely because `redis` is `"down"`.
-3. **GitHub Actions CI run (Phase 6):** `git remote -v` is empty (no `origin` remote configured) and `gh` CLI is not installed. Awaiting the GitHub repository URL from the owner so `main` can be pushed and GitHub Actions verified.
+1. **Redis / Memurai Developer (Task 1):** Still not installed on this machine (`Get-Service *memurai*` returned only `postgresql-x64-16`; `C:\Program Files\Memurai\memurai.exe` does not exist; `127.0.0.1:6379` `TcpTestSucceeded: False`). Disk space on `C:` has since been freed (`2,354,204,672` bytes / `~2.19 GB` free; `E:` has `~133.9 GB` free), so the remaining blocker is running the official MSI installer (`winget install Memurai.MemuraiDeveloper`, v4.1.2) from an Administrator/UAC-elevated Windows terminal (`IsAdministrator: False` in this session) and starting the `Memurai` Windows service.
+2. **Complete `status: ok` health check (Task 2):** With PostgreSQL, `.local-storage/`, and Mailpit (`E:\collegeattendance\tools\mailpit\mailpit.exe`) all `up`, `GET /api/v1/health` still returns `status: "degraded"` solely because `redis` is `"down"`.
+3. **GitHub Actions CI run (Task 3):** `git remote -v` is still empty (no `origin` remote configured). Awaiting the GitHub repository URL from the owner.
 4. **M1–M9 milestones:** Not started (M0 remains OPEN pending blockers above and explicit owner sign-off).
 
 ## Actual verification results (run 9 December 2026)
@@ -29,7 +29,7 @@ Last updated: 2026-12-09 (15:35 IST)
 | Command | Exit Code | Outcome | Observed output summary |
 |---|---|---|---|
 | `pnpm services:check` | `1` | **FAILED (Redis/Memurai missing)** | `[PASS]` Node `v24.11.0`, `[PASS]` pnpm `10.15.1`, `[PASS]` PostgreSQL 16 (`C:\Program Files\PostgreSQL\16\bin\psql.exe`), `[PASS]` Mailpit (`E:\collegeattendance\tools\mailpit\mailpit.exe`, SMTP `localhost:1025`, UI `200`), `[PASS]` `.local-storage/`. `[FAIL]` Redis / Memurai Developer (`localhost:6379` closed, not installed). |
-| `pnpm dev` + Health check | `0` | **DEGRADED (not eligible for M0 sign-off)** | Web `:3000` (`200`); API `:3001/api/v1/health` (`200`, `status: "degraded"`, `demoSeedLoaded: true`, `database: "up"` 209 ms, `mailpit: "up"` 147 ms, `storage: "up"` 157 ms, `redis: "down"`); Worker `:3002/health` (`200`, `status: "degraded"`, `database: "up"` 200 ms, `redis: "down"`). All dev processes stopped cleanly after check. |
+| `pnpm dev` + Health check | `0` | **DEGRADED (not eligible for M0 sign-off)** | Web `:3000` (`200`); API `:3001/api/v1/health` (`200`, `status: "degraded"`, `demoSeedLoaded: true`, `database: "up"` 219 ms, `mailpit: "up"` 156 ms, `storage: "up"` 168 ms, `redis: "down"`); Worker `:3002/health` (`200`, `status: "degraded"`, `database: "up"` 221 ms, `redis: "down"`). All dev processes and Mailpit daemon stopped cleanly after check. |
 | `pnpm test:int` | `0` | **PASSED** | Created ephemeral `attendpro_test`, ran `20261209000000_init_m0`, Supertest `GET /api/v1/health` passed (`1/1`), dropped `attendpro_test`. |
 | `pnpm e2e` | `0` | **PASSED** | Playwright Chromium verified `/` heading, `DEMO DATA` banner (`GUARD-03`), live `UP` cards, keyboard `Enter` data-table toggle, and `@axe-core/playwright` WCAG 2.2 AA scan (`0` violations, `1/1` passed). |
 | `pnpm lint` | `0` | **PASSED** | `eslint .` passed with 0 errors and 0 warnings. |
@@ -46,6 +46,6 @@ Last updated: 2026-12-09 (15:35 IST)
 - **GUARD-03 (`ADDENDUM_01.md` §5.1):** Verified in `apps/web/src/components/demo-banner.test.ts` and `apps/web/e2e/smoke.spec.ts`.
 
 ## Open questions / required owner actions to close M0
-1. Free disk space on `C:` (currently `~65.5 MB` free) and install Memurai Developer (`Memurai.MemuraiDeveloper`) with Administrator privileges so the `Memurai` Windows service runs on `localhost:6379`.
+1. Run an Administrator PowerShell and install Memurai Developer (`winget install Memurai.MemuraiDeveloper`) so the `Memurai` Windows service runs on `localhost:6379` (`C:` now has `~2.19 GB` free).
 2. Provide the GitHub repository URL (`git remote add origin <url>`) so `main` can be pushed and `.github/workflows/ci.yml` verified.
 3. Confirm `ADR-003` (GitHub Actions CI), `D-13` (Hosting), and `D-01`–`D-27` in `docs/DECISIONS.md` (all remain `DEFAULT, not yet confirmed`).
