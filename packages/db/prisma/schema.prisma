@@ -6,6 +6,40 @@ datasource db {
   provider = "postgresql"
 }
 
+enum Role {
+  MAIN_ADMIN
+  PRINCIPAL
+  HOD
+  INCHARGE
+  FACULTY
+  STUDENT
+  GUARDIAN
+  AUDITOR
+  EXAM_CELL
+}
+
+enum ScopeType {
+  INSTITUTION
+  DEPARTMENT
+  SECTION
+  SUBJECT_OFFERING
+  SELF
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  LOCKED
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum ConsentStatus {
+  PENDING
+  GRANTED
+  REVOKED
+}
+
 model SystemMetadata {
   key       String   @id
   valueJson Json     @map("value_json")
@@ -14,3 +48,219 @@ model SystemMetadata {
   @@map("system_metadata")
 }
 
+model User {
+  id                String     @id @default(uuid()) @db.Uuid
+  institutionalId   String     @unique @map("institutional_id")
+  fullName          String     @map("full_name")
+  email             String?    @unique
+  phone             String?
+  passwordHash      String?    @map("password_hash")
+  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
+  mfaSecretEnc      String?    @map("mfa_secret_enc")
+  status            UserStatus @default(INVITED)
+  lockedUntil       DateTime?  @map("locked_until")
+  failedLoginCount  Int        @default(0) @map("failed_login_count")
+  lastFailedAt      DateTime?  @map("last_failed_at")
+  lastActiveRole    Role?      @map("last_active_role")
+  revokedBefore     DateTime?  @map("revoked_before")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  roleAssignments     RoleAssignment[]      @relation("UserRoleAssignments")
+  grantedAssignments  RoleAssignment[]      @relation("GrantedRoleAssignments")
+  revokedAssignments  RoleAssignment[]      @relation("RevokedRoleAssignments")
+  sessions            AuthSession[]
+  activationTokens    ActivationToken[]     @relation("UserActivationTokens")
+  issuedInvites       ActivationToken[]     @relation("IssuedActivationTokens")
+  passwordResetTokens PasswordResetToken[]
+  otpChallenges       OtpChallenge[]
+  recoveryCodes       MfaRecoveryCode[]
+  guardianLinks       GuardianStudentLink[] @relation("GuardianLinks")
+  studentLinks        GuardianStudentLink[] @relation("StudentLinks")
+  guardianConsents    GuardianConsent[]     @relation("GuardianConsents")
+  studentConsents     GuardianConsent[]     @relation("StudentConsents")
+  auditEvents         AuditEvent[]          @relation("ActorAuditEvents")
+
+  @@index([status, institutionalId])
+  @@map("users")
+}
+
+model RoleAssignment {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  role         Role
+  scopeType    ScopeType @map("scope_type")
+  scopeId      String?   @map("scope_id") @db.Uuid
+  validFrom    DateTime  @default(now()) @map("valid_from")
+  validTo      DateTime? @map("valid_to")
+  reason       String?
+  grantedById  String?   @map("granted_by_id") @db.Uuid
+  revokedAt    DateTime? @map("revoked_at")
+  revokedById  String?   @map("revoked_by_id") @db.Uuid
+  revokeReason String?   @map("revoke_reason")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user      User  @relation("UserRoleAssignments", fields: [userId], references: [id])
+  grantedBy User? @relation("GrantedRoleAssignments", fields: [grantedById], references: [id])
+  revokedBy User? @relation("RevokedRoleAssignments", fields: [revokedById], references: [id])
+
+  @@index([userId, revokedAt, validFrom, validTo])
+  @@index([scopeType, scopeId])
+  @@map("role_assignments")
+}
+
+model AuthSession {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  activeRole        Role      @map("active_role")
+  clientSummary     String    @map("client_summary")
+  mfaVerifiedAt     DateTime? @map("mfa_verified_at")
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at")
+  idleExpiresAt     DateTime  @map("idle_expires_at")
+  absoluteExpiresAt DateTime  @map("absolute_expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  revokeReason      String?   @map("revoke_reason")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, revokedAt, idleExpiresAt])
+  @@map("auth_sessions")
+}
+
+model ActivationToken {
+  id                 String    @id @default(uuid()) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  tokenHash          String    @unique @map("token_hash")
+  issuedById         String?   @map("issued_by_id") @db.Uuid
+  expiresAt          DateTime  @map("expires_at")
+  usedAt             DateTime? @map("used_at")
+  invalidatedAt      DateTime? @map("invalidated_at")
+  invalidationReason String?   @map("invalidation_reason")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  user     User  @relation("UserActivationTokens", fields: [userId], references: [id])
+  issuedBy User? @relation("IssuedActivationTokens", fields: [issuedById], references: [id])
+
+  @@index([userId, usedAt, invalidatedAt])
+  @@map("activation_tokens")
+}
+
+model PasswordResetToken {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash")
+  expiresAt     DateTime  @map("expires_at")
+  usedAt        DateTime? @map("used_at")
+  invalidatedAt DateTime? @map("invalidated_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model OtpChallenge {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  codeHash      String    @map("code_hash")
+  channel       String    @default("EMAIL_MAILPIT")
+  expiresAt     DateTime  @map("expires_at")
+  attempts      Int       @default(0)
+  consumedAt    DateTime? @map("consumed_at")
+  invalidatedAt DateTime? @map("invalidated_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, consumedAt, expiresAt])
+  @@map("otp_challenges")
+}
+
+model MfaRecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  batchId   String    @map("batch_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, codeHash])
+  @@index([userId, batchId, usedAt, revokedAt])
+  @@map("mfa_recovery_codes")
+}
+
+model GuardianStudentLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  guardianUserId String   @map("guardian_user_id") @db.Uuid
+  studentUserId  String   @map("student_user_id") @db.Uuid
+  relationship   String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  guardian User              @relation("GuardianLinks", fields: [guardianUserId], references: [id])
+  student  User              @relation("StudentLinks", fields: [studentUserId], references: [id])
+  consents GuardianConsent[]
+
+  @@unique([guardianUserId, studentUserId])
+  @@index([studentUserId])
+  @@map("guardian_student_links")
+}
+
+model GuardianConsent {
+  id             String        @id @default(uuid()) @db.Uuid
+  linkId         String        @map("link_id") @db.Uuid
+  guardianUserId String        @map("guardian_user_id") @db.Uuid
+  studentUserId  String        @map("student_user_id") @db.Uuid
+  noticeVersion  String        @map("notice_version")
+  consentStatus  ConsentStatus @default(PENDING) @map("consent_status")
+  grantedAt      DateTime?     @map("granted_at")
+  revokedAt      DateTime?     @map("revoked_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  link     GuardianStudentLink @relation(fields: [linkId], references: [id])
+  guardian User                @relation("GuardianConsents", fields: [guardianUserId], references: [id])
+  student  User                @relation("StudentConsents", fields: [studentUserId], references: [id])
+
+  @@index([guardianUserId, consentStatus, revokedAt])
+  @@map("guardian_consents")
+}
+
+model AuditEvent {
+  id                String   @id @default(uuid()) @db.Uuid
+  actorId           String?  @map("actor_id") @db.Uuid
+  actorRole         Role?    @map("actor_role")
+  entityType        String   @map("entity_type")
+  entityId          String   @map("entity_id")
+  scopeDepartmentId String?  @map("scope_department_id") @db.Uuid
+  action            String
+  oldJson           Json?    @map("old_json")
+  newJson           Json?    @map("new_json")
+  reason            String?
+  correlationId     String   @map("correlation_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  actor User? @relation("ActorAuditEvents", fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([scopeDepartmentId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_events")
+}
+
+model AdminBootstrapChallenge {
+  id             String    @id @default(uuid()) @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at")
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  consumedAt     DateTime? @map("consumed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([consumedAt, expiresAt])
+  @@map("admin_bootstrap_challenges")
+}

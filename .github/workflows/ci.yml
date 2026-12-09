@@ -19,8 +19,15 @@ jobs:
       REDIS_URL: redis://localhost:6379
       SMTP_HOST: localhost
       SMTP_PORT: 1025
+      SMTP_FROM: noreply@attendpro.local
+      EMAIL_TRANSPORT: capture
       STORAGE_DRIVER: local
       LOCAL_STORAGE_PATH: .local-storage
+      APP_WEB_ORIGIN: http://localhost:3000
+      SESSION_SECRET: 1111111111111111111111111111111111111111111111111111111111111111
+      MFA_ENCRYPTION_KEY_VERSION: v1
+      MFA_ENCRYPTION_KEY: 2222222222222222222222222222222222222222222222222222222222222222
+      COOKIE_SECURE: "false"
 
     steps:
       - name: Checkout repository
