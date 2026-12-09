@@ -2,6 +2,8 @@
 
 Questions requiring owner confirmation or institutional policy input (`Master Build Prompt v2` Part M.4).
 
+> **Answer integrity rule:** The **Proposed Default** column is not an owner answer. Every question retains status `OPEN` until the owner provides an explicit answer in chat, which is then quoted verbatim in **Owner Answer**.
+
 | ID | Question | Blocks / Needed By | Proposed Default (if any) | Status | Owner Answer |
 |---|---|---|---|---|---|
 | **Q-01** | Is "fourth night / first night" the 1 to 15 and 16 to month-end halves (`D-26`)? | M7 (views/charts) / M2 | `D-26`: 1 to 15 and 16 to month-end (`ADDENDUM_01.md` §4) | OPEN | — |

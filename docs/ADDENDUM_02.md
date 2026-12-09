@@ -102,3 +102,4 @@ The following 14 items are explicitly out of scope for MVP Release 1 (`PART H.11
 12. Payroll, fees, examinations, learning content, library, hostel, or transport modules.
 13. Automatic `"bunker"` labels and any automatic disciplinary action from computed signals.
 14. Automatic absence marking derived from an unsubmitted / missing register (`AT-13`).
+

@@ -53,5 +53,9 @@ Last updated: 2026-12-09 (17:50 IST)
 - **KI-001 (S4 Low):** `eslint-config-next@16.5.1` declares peer `eslint@^9`, while root uses `eslint@10.16.0` (peer warning during `pnpm install`). Safe for now because root `eslint.config.mjs` uses ESLint 10 flat config (`@eslint/js` + `typescript-eslint`) directly; `pnpm lint` exits `0` with zero errors/warnings.
 
 ## Open questions & pending approvals (`docs/OPEN_QUESTIONS.md`)
-- `Q-01` through `Q-10` remain `OPEN`. None block `G0` or `PLAN-M1` planning; **`Q-05` blocks `PLAN-M5`**; `Q-09` & `Q-10` are needed before M2 / M1-M8 production email planning respectively.
-- Awaiting owner Gate **`PLAN-M1`** before starting M1 implementation on branch `m1-accounts`.
+- **`PLAN-M1`:** Revised plan submitted (guardian scope restricted to `AT-27` DB/RLS tables `guardian_student_links` and `guardian_consents` with guardian portal `OUT`; student OTP Mailpit-only in development; `D-14` sole M1 institutional decision); **awaiting explicit owner approval**.
+- **`D-14`** (`Local accounts with invitations and one-time codes; SSO later`): **`DEFAULT, not yet confirmed`** — awaiting explicit owner confirmation.
+- **Rate limits (`docs/DECISIONS.md`):** `10 requests per 15 minutes per account` and `100 requests per 15 minutes per IP` — **`PROPOSED, NOT YET CONFIRMED`**.
+- **Original ZIP comparison:** Pending — no owner ZIP file is present in `E:\collegeattendance\` to compare against `docs/MVP_FEATURE_CHART.md`.
+- **Open questions (`Q-01`–`Q-10`):** All 10 questions remain `OPEN` (no owner answers inferred from proposed defaults). Later milestone blockers: **`Q-05`** required before `PLAN-M5`; **`Q-07`** required before M3 live upload malware scanning; **`Q-08`** required before M9 year-end promotion (`Q-09` / `Q-10` needed for M2 / M8 production delivery).
+- **M0 closure CI (`main`):** Run ID `48307518541` (`b55955ca2e8fa7986f1a222056d6f61428b4e09f`) -> `completed` / `success`.

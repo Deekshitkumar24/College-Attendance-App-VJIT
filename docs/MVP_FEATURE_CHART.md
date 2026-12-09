@@ -86,7 +86,7 @@ Live feature status matrix for **AttendPro MVP (Release 1)**.
 | F-M1-13 | Central permission matrix & server endpoint guard + generated SRS §5.5 permission tests | System / All Roles | M1 | `TODO` | — | Single permission matrix module, Nest guard, negative tests for every endpoint | F-M1-12 | AT-09, SRS §5.5 | None yet | None |
 | F-M1-14 | PostgreSQL Row-Level Security (`ENABLE` & `FORCE`) enforced via `attendpro_app` (`NOBYPASSRLS`) | System / DB | M1 | `TODO` | `scripts/db-migrate.mjs` (role setup only) | `SECURITY DEFINER` scope functions, per-table policies, cross-dept 0-row test | M0 Postgres non-owner role | AT-09, ADR-004 | None yet | None |
 | F-M1-15 | Append-only audit log writer (no update or delete code paths; DB + test verification) | System / Auditor | M1 | `TODO` | — | `AuditEvent` table, DB rules/triggers blocking update/delete, writer service, tests | Postgres | Security | None yet | None |
-| F-M1-16 | Guardian consent model & zero-access enforcement when consent is absent | Guardian | M1 | `TODO` | — | `Consent` table, server guard, automated test verifying block | F-M1-13 | AT-27 | None yet | None |
+| F-M1-16 | Guardian consent check for `AT-27` (`guardian_student_links` & `guardian_consents` with RLS; zero-access check when consent absent; no guardian UI, endpoints or notifications) | Guardian (backend RLS/service check only) | M1 | `TODO` | — | `guardian_student_links` & `guardian_consents` tables, RLS policy & service/DB test proving `AT-27` (no UI/endpoints/alerts) | F-M1-14 | AT-27 | None yet | None |
 
 ---
 
@@ -284,7 +284,7 @@ Live feature status matrix for **AttendPro MVP (Release 1)**.
 | F-OUT-03 | QR code and PIN student self check-in | Out of Scope | Post-MVP | `OUT` | — | Explicitly excluded from Release 1 (Part H.11) | N/A | — | N/A (`OUT`) | Do not build in R1 |
 | F-OUT-04 | Smart-card / RFID / NFC card readers | Out of Scope | Post-MVP | `OUT` | — | Explicitly excluded from Release 1 (Part H.11) | N/A | — | N/A (`OUT`) | Do not build in R1 |
 | F-OUT-05 | Online-class attendance import from Microsoft Teams or Zoom | Out of Scope | Post-MVP | `OUT` | — | Explicitly excluded from Release 1 (Part H.11) | N/A | — | N/A (`OUT`) | Do not build in R1 |
-| F-OUT-06 | Guardian portal & active parent notifications (consent model only built in M1) | Out of Scope | Post-MVP | `OUT` | — | Active UI & alerts excluded until institutional opt-in (`D-09`) | Guardian consent policy | AT-27 (M1 guard) | N/A (`OUT`) | Consent model built in M1 |
+| F-OUT-06 | Guardian portal, endpoints, screens & parent notifications (excluded from Release 1; `AT-27` consent tables/RLS check only in M1) | Out of Scope | Post-MVP | `OUT` | — | Explicitly excluded from Release 1 (UI, HTTP endpoints & notifications off per `D-09` & Part H.11) | Guardian consent policy | AT-27 (M1 DB/RLS check only) | N/A (`OUT`) | Do not build portal/endpoints/alerts in R1 |
 | F-OUT-07 | Enterprise Single Sign-On (SAML / OIDC SSO) | Out of Scope | Post-MVP | `OUT` | — | Deferred (`D-14`); Release 1 uses local accounts & OTP | N/A | — | N/A (`OUT`) | Do not build in R1 |
 | F-OUT-08 | Bi-directional SIS or institutional ERP synchronisation | Out of Scope | Post-MVP | `OUT` | — | Deferred (`D-16`); Release 1 uses Excel/CSV Import Centre | N/A | — | N/A (`OUT`) | Do not build in R1 |
 | F-OUT-09 | Native iOS and Android mobile apps (Release 1 uses Progressive Web App only) | Out of Scope | Post-MVP | `OUT` | — | Native mobile apps excluded (`D-19`, Part H.11) | N/A | — | N/A (`OUT`) | PWA only in R1 |

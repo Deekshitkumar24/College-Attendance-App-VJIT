@@ -129,7 +129,7 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 - **Verification Evidence:**
   - Repository: `https://github.com/Deekshitkumar24/College-Attendance-App-VJIT`
   - Baseline CI Run: ID `48285004072` (`https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48285004072`), branch `main`, commit `b12aef75df6a98d4fa9831b61b561f18aadbacda` -> `completed` / `success`
-  - Latest M0 Run: ID `48287542395` (`https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48287542395`), branch `main`, commit `16faffb60a5052b3cc4dc6a32bb3fabb39f53e1e` -> `completed` / `success`
+  - Latest M0 Closure Run: ID `48307518541` (`https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48307518541`), branch `main`, commit `b55955ca2e8fa7986f1a222056d6f61428b4e09f` -> `completed` / `success`
 - **Consequences:** Zero container dependencies in CI; matches Windows local development scripts.
 
 ### ADR-004: Prisma 7.10.1 Stable and Non-Owner Application Role (`attendpro_app`)
@@ -145,6 +145,15 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 - **Context:** `BUILD_PLAN.md` section 18 lists the hosting account and region decision (`D-13`) as needed by M0.
 - **Decision:** Record `D-13` provisionally as India-region managed cloud running non-container Node processes with managed PostgreSQL 16, managed Redis 7, and S3-compatible object storage (`BUILD_PLAN.md` §17.1).
 - **Consequences:** Ready for staging/production provisioning once the Head of IT confirms the cloud account and provider.
+
+---
+
+## Proposed Rate Limits (`PLAN-M1` — Pending Owner Confirmation)
+
+| Control | Proposed Limit | Purpose | Status |
+|---|---|---|---|
+| **Per-account rate limit** | `10 requests per 15 minutes per account` | Sign-in and MFA brute-force protection (`SRS §11.6`) | `PROPOSED, NOT YET CONFIRMED` |
+| **Per-IP ceiling** | `100 requests per 15 minutes per IP` | Generous campus-NAT IP ceiling avoiding whole-department lockouts (`BUILD_PLAN.md` §3, `SRS §11.6`) | `PROPOSED, NOT YET CONFIRMED` |
 
 ---
 
