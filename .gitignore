@@ -1,0 +1,36 @@
+# Environment and secrets (never commit .env)
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Test and coverage outputs
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Local storage and logs
+.local-storage/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+

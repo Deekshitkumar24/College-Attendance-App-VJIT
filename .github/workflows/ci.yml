@@ -1,0 +1,115 @@
+name: AttendPro CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci-ubuntu:
+    name: Build, Guard, Lint, Typecheck & Tests (Ubuntu Native Services)
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      APP_ENV: test
+      DATABASE_URL: postgresql://attendpro_app:attendpro_ci_only@localhost:5432/attendpro?schema=public
+      DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      TEST_DATABASE_URL: postgresql://attendpro_app:attendpro_ci_only@localhost:5432/attendpro_test?schema=public
+      REDIS_URL: redis://localhost:6379
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_PATH: .local-storage
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install native PostgreSQL 16 and Redis (no Docker / no services blocks)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-client-16 redis-server
+          sudo systemctl start postgresql
+          sudo systemctl start redis-server
+          sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD 'postgres';"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run GUARD-01 & GUARD-02 mock-data guard and guard self-test
+        run: |
+          pnpm guard:mock
+          pnpm guard:mock:test
+
+      - name: Lint and Typecheck (TypeScript 7 tsc)
+        run: |
+          pnpm lint
+          pnpm typecheck
+
+      - name: Build all packages and apps
+        run: pnpm build
+
+      - name: Run database migrations and dev seed
+        run: |
+          pnpm db:migrate
+          pnpm db:seed:dev
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Run integration tests against ephemeral attendpro_test DB
+        run: pnpm test:int
+
+      - name: Install Playwright Chromium and run E2E + axe accessibility smoke test
+        run: |
+          pnpm --filter @attendpro/web exec playwright install chromium
+          pnpm e2e
+
+  ci-windows-checks:
+    name: Windows PowerShell Guard, Lint, Typecheck & Unit Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install native PostgreSQL 16 and Memurai Developer on Windows (no Docker / no services blocks)
+        shell: pwsh
+        run: |
+          choco install -y postgresql16 --params '/Password:postgres' --no-progress
+          choco install -y memurai-developer --no-progress
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run native Windows checks (guard, lint, typecheck, build, unit tests)
+        shell: pwsh
+        run: |
+          pnpm guard:mock
+          pnpm guard:mock:test
+          pnpm lint
+          pnpm typecheck
+          pnpm build
+          pnpm test

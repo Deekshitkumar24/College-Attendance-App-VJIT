@@ -1,0 +1,11 @@
+node_modules
+dist
+.next
+.turbo
+coverage
+.local-storage
+playwright-report
+test-results
+pnpm-lock.yaml
+docs
+
