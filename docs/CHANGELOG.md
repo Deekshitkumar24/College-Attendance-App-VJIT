@@ -4,7 +4,8 @@
 - Built complete **M1 (`Accounts, Unified Login Portal, Roles, Security, Forced RLS & Append-Only Audit`)** on branch `m1-accounts` (ready for PR into `main` and Gate `SIGNOFF-M1`).
 - Added `docs/M1_SCHEMA_DESIGN.md` (`PART K` design notes + 15 `SECURITY DEFINER` function inventory), Prisma schema models, and SQL migration `20261210000000_m1_identity_rbac_audit` implementing 11 M1 tables, `ENABLE`/`FORCE ROW LEVEL SECURITY`, non-rolling-back `auth_create_initial_main_admin`, append-only `audit_events` trigger, `AT-27` guardian consent RLS isolation (`guardian_student_links` & `guardian_consents`), and `attendpro_rls_definer` (`NOLOGIN BYPASSRLS`) isolation.
 - Enforced PostgreSQL session `TimeZone=UTC` (`options: '-c timezone=UTC'`) in `@attendpro/db` `createDbClient()` so Windows local timezone (`IST +05:30`) never shifts `TIMESTAMPTZ` session expiries.
-- Added CLI commands: `npm run admin:bootstrap:prepare`, `npm run admin:bootstrap`, and `npm run mfa:rotate-keys`.
+- Added CLI commands: `npm run admin:bootstrap:prepare`, `npm run admin:bootstrap` (hidden TTY secret prompts + `--token-stdin`, rejecting CLI secret flags), and `npm run mfa:rotate-keys`.
+- Reconciled all `15` `SECURITY DEFINER` function entries (`1`–`15`) across `packages/db/prisma/migrations/20261210000000_m1_identity_rbac_audit/migration.sql` and `docs/M1_SCHEMA_DESIGN.md`.
 - Implemented `@attendpro/shared` auth schemas & PII masking utilities, `@attendpro/domain` central SRS §5.5 permission matrix & auth policies, and `apps/api` Auth/MFA/OTP/RateLimit/CSRF/Users/Audit endpoints.
 - Implemented `apps/web` unified `/login`, `/activate/[token]`, `/forgot-password`, `/reset-password/[token]`, `/account/security`, `/admin`, `/hod`, `/audit`, and authenticated role placeholder routes (`/principal`, `/incharge`, `/faculty`, `/student`, `/exam`), verified with Playwright + `@axe-core/playwright` (`wcag22aa` `0` violations).
 

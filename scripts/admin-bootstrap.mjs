@@ -1,8 +1,8 @@
 import 'dotenv/config';
-import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import argon2 from 'argon2';
 import { Client } from 'pg';
+import { collectBootstrapInputs, parseBootstrapCliArgs } from './lib/bootstrap-input.mjs';
 import {
   encryptMfaSecret,
   generateBase32Secret,
@@ -13,66 +13,15 @@ import {
   validateBootstrapPassword,
 } from './lib/security-primitives.mjs';
 
-function parseCliArgs(argv) {
-  const parsed = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) continue;
-    const eqIdx = arg.indexOf('=');
-    if (eqIdx > 0) {
-      parsed[arg.slice(2, eqIdx)] = arg.slice(eqIdx + 1);
-    } else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
-      parsed[arg.slice(2)] = argv[i + 1];
-      i += 1;
-    } else {
-      parsed[arg.slice(2)] = 'true';
-    }
-  }
-  return parsed;
-}
-
-async function promptMissingInputs(initial) {
-  const needsPrompt =
-    initial.token === undefined ||
-    initial['institutional-id'] === undefined ||
-    initial['full-name'] === undefined ||
-    initial.email === undefined ||
-    initial.password === undefined;
-
-  if (!needsPrompt) {
-    return {
-      token: initial.token,
-      institutionalId: initial['institutional-id'],
-      fullName: initial['full-name'],
-      email: initial.email,
-      phone: initial.phone ?? '',
-      password: initial.password,
-    };
-  }
-
-  const rl = readline.createInterface({ input, output });
-  try {
-    const ask = async (key, label, fallback = '') => {
-      if (initial[key] !== undefined) {
-        return initial[key];
-      }
-      const val = await rl.question(`${label}: `);
-      return val.trim() || fallback;
-    };
-
-    const token = await ask('token', 'One-time bootstrap token');
-    const institutionalId = await ask('institutional-id', 'Main Admin Institutional ID (e.g. ADM-001)');
-    const fullName = await ask('full-name', 'Main Admin Full Name');
-    const email = await ask('email', 'Main Admin Email');
-    const phone = await ask('phone', 'Main Admin Phone (optional E.164, e.g. +919000000001)', '');
-    const password = await ask('password', 'Password (min 10 chars, not common/breached)');
-    return { token, institutionalId, fullName, email, phone, password };
-  } finally {
-    rl.close();
-  }
-}
-
 async function main() {
+  let args;
+  try {
+    args = parseBootstrapCliArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`[admin:bootstrap] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     console.error('[admin:bootstrap] DATABASE_URL (attendpro_app) is required.');
@@ -83,11 +32,13 @@ async function main() {
   try {
     keyRing = loadKeyRing(process.env);
   } catch (err) {
-    console.error('[admin:bootstrap] Key configuration error:', err instanceof Error ? err.message : String(err));
+    console.error(
+      '[admin:bootstrap] Key configuration error:',
+      err instanceof Error ? err.message : String(err),
+    );
     process.exit(1);
   }
 
-  const args = parseCliArgs(process.argv.slice(2));
   const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5000 });
   await client.connect();
 
@@ -98,7 +49,7 @@ async function main() {
       process.exit(1);
     }
 
-    const details = await promptMissingInputs(args);
+    const details = await collectBootstrapInputs({ args, input, output });
 
     const passwordError = validateBootstrapPassword(details.password);
     if (passwordError) {
@@ -115,7 +66,7 @@ async function main() {
     const mfaSecretEnc = encryptMfaSecret(totpSecret, keyRing);
     const recoveryCodes = generateRecoveryCodes(10);
     const recoveryHashes = recoveryCodes.map((code) => sha256Hex(code));
-    const tokenHash = sha256Hex((details.token || '').trim());
+    const tokenHash = sha256Hex(details.token);
 
     await client.query('BEGIN');
     const res = await client.query(
@@ -170,4 +121,3 @@ async function main() {
 }
 
 main();
-

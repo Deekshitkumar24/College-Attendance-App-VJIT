@@ -1,7 +1,7 @@
 # STATUS.md
 
 Milestone: **M0 Closed (`G0` Approved — 5.0% MVP)** · **M1 Built on `m1-accounts` (Awaiting Gate `SIGNOFF-M1` — 10.0% pending sign-off)**
-Last updated: 2026-12-10 (11:50 IST)
+Last updated: 2026-12-10 (18:30 IST)
 
 ## Done (M0 + M1 on branch `m1-accounts`)
 - **M0 (Closed, 5.0%):** Monorepo, native PostgreSQL 16 + Memurai Developer + Mailpit + `.local-storage/`, `GET /api/v1/health`, `GUARD-01`/`GUARD-02`/`GUARD-03`, and green GitHub Actions CI on `main`.
@@ -11,7 +11,8 @@ Last updated: 2026-12-10 (11:50 IST)
   - Configured PostgreSQL `options: '-c timezone=UTC'` in `createDbClient()` (`packages/db/src/client.ts`) preventing local OS timezone shifts on session expiry timestamps.
 - **Bootstrap & Security CLIs (`scripts/`):**
   - `npm run admin:bootstrap:prepare` (creates 256-bit CSPRNG one-time bootstrap challenge via `DATABASE_ADMIN_URL`).
-  - `npm run admin:bootstrap` (connects as `attendpro_app`; calls non-rolling-back `auth_create_initial_main_admin` so failed attempts + `admin.bootstrap_rejected` audits persist and lock at 5 failures; sets TOTP MFA + 10 recovery codes once and refuses re-execution).
+  - `npm run admin:bootstrap` (connects as `attendpro_app`; calls non-rolling-back `auth_create_initial_main_admin` so failed attempts + `admin.bootstrap_rejected` audits persist and lock at 5 failures; refuses `--token` / `--password` CLI arguments; collects secrets via hidden TTY terminal input or non-interactive `--token-stdin` without echoing or logging; sets TOTP MFA + 10 recovery codes once and refuses re-execution).
+  - Reconciled `15` `SECURITY DEFINER` function inventory across `packages/db/prisma/migrations/20261210000000_m1_identity_rbac_audit/migration.sql` (§5.1–§5.15 + 15 `GRANT EXECUTE` statements) and `docs/M1_SCHEMA_DESIGN.md` §3.
   - `npm run mfa:rotate-keys` (re-encrypts versioned AES-256-GCM `<ver>:<iv>:<tag>:<ct>` TOTP secrets across key rotations).
 - **Domain & Shared (`packages/domain/`, `packages/shared/`):**
   - Declarative `SRS §5.5` central permission matrix (`ALL_CAPABILITIES` x `ALL_ROLES`), `AUTH_POLICY`, breached/length password validator, lockout evaluator, temporary role `<=180d` check, Zod auth DTOs, and PII masking (`maskEmail`, `maskPhone`, `redactLogFields`).
@@ -24,7 +25,7 @@ Last updated: 2026-12-10 (11:50 IST)
 - M1 Gate `SIGNOFF-M1` (open; PR awaiting CI verification + owner review before merging to `main`).
 - M2–M9 milestones and Launch Readiness (`85%` post-M1; M2 cannot begin until `SIGNOFF-M1`).
 
-## Actual verification results (10 December 2026 — branch `m1-accounts`)
+## Actual verification results (10 December 2026 — branch `m1-accounts`, post-PR #1 security review fixes)
 
 | Check / Command | Exit Code | Outcome | Observed output summary |
 |---|---|---|---|
@@ -33,13 +34,13 @@ Last updated: 2026-12-10 (11:50 IST)
 | Live Mailpit SMTP probe (`nodemailer` -> `:1025` / `:8025`) | `0` | **PASSED** | `MAILPIT_COUNT=1 LATEST=M1 SMTP Mailpit Probe` confirmed against Mailpit HTTP API, then cleared. |
 | `pnpm lint` | `0` | **PASSED** | `eslint .` passed with `0` errors and `0` warnings. |
 | `pnpm typecheck` | `0` | **PASSED** | `turbo run typecheck` passed `10/10` tasks via TypeScript `7.0.2` (`scripts/tsc7.mjs`). |
-| `pnpm test` (`GUARD-01` + Vitest + `GUARD-02`) | `0` | **PASSED** | `[guard:mock] PASSED`; `28/28` unit tests passed across `6` packages (`domain` 13, `shared` 5, `api` 4, `worker` 3, `web` 2, `db` 1; `10` files, `0` skipped); `[guard:mock:test] PASSED`. |
+| `pnpm test` (`GUARD-01` + Vitest + `GUARD-02` + `bootstrap-input.test.mjs`) | `0` | **PASSED** | `[guard:mock] PASSED`; `28/28` Vitest unit tests (`9` turbo tasks, `6` packages, `0` skipped); `[guard:mock:test] PASSED`; `bootstrap-input.test.mjs` `6/6` tests passed (hidden TTY prompts, `--token-stdin`, zero CLI arg secrets). |
 | `pnpm build` | `0` | **PASSED** | `turbo run build` passed `6/6` tasks (`api` `nest build`, `web` `next build`, `worker`, `db`, `domain`, `shared`). |
-| `pnpm test:int` | `0` | **PASSED** | Ephemeral `attendpro_test` created, migrated (`2` migrations), tested across `3` suites / `9/9` tests (`db-security.int.spec.ts` `4/4`, `auth-rbac.int.spec.ts` `4/4`, `health.int.spec.ts` `1/1`), and dropped cleanly. |
+| `pnpm test:int` | `0` | **PASSED** | Ephemeral `attendpro_test` created, migrated (`2` migrations), tested across `3` suites / `9/9` tests (`01-db-security.int.spec.ts` `4/4` verifying CLI secret-arg rejection & `--token-stdin` no-echo, `02-auth-rbac.int.spec.ts` `4/4`, `health.int.spec.ts` `1/1`), and dropped cleanly. |
 | `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright`) | `0` | **PASSED** | `4/4` Playwright + `@axe-core/playwright` (`wcag22aa`) tests passed (`m1-auth-rbac.spec.ts` `3/3`, `smoke.spec.ts` `1/1`) against built API (`:3001`) and Web (`:3000`) with zero accessibility violations. |
 | `git ls-files .env` | `0` | **PASSED (empty)** | `.env` is untracked and gitignored. |
 | `git grep -n -E "postgres(ql)?://[^ ]*:[^ ]*@"` | `0` | **PASSED (safe)** | Matches only `.env.example` placeholders (`CHANGE_ME_LOCAL_ONLY`) and `.github/workflows/ci.yml` ephemeral runner URLs (`attendpro_ci_only`, `postgres`). |
-| **GitHub Actions CI (`m1-accounts` PR #1 head `8f46741`)** | — | **PASSED (`completed` / `success`)** | PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) · Run ID **`48540157297`** (https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48540157297), branch `m1-accounts`, SHA `8f467412be114685da5b1aaf969653854810d58a` (both Ubuntu Native Services E2E/int and Windows PowerShell jobs `success`). |
+| **GitHub Actions CI (`m1-accounts` PR #1 previous head `8f46741`)** | — | **PASSED (`completed` / `success`)** | PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) · Run ID **`48540157297`** (https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48540157297), branch `m1-accounts`, SHA `8f467412be114685da5b1aaf969653854810d58a`. *(Pending updated CI run for PR #1 security-correction commit.)* |
 
 ## Known issues (S1 to S4)
 - **KI-001 (S4 Low):** `eslint-config-next@16.5.1` peer warning (`eslint@^9` vs `eslint@10.16.0`); safe under root flat config.

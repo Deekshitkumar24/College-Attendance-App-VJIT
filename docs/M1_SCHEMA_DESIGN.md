@@ -162,9 +162,9 @@
 
 ---
 
-## 3. `SECURITY DEFINER` Function Inventory
+## 3. `SECURITY DEFINER` Function Inventory (`15` Functions)
 
-Every function below is owned by `attendpro_rls_definer` (`NOLOGIN BYPASSRLS`), pins `SET search_path = pg_catalog, public, pg_temp`, revokes `EXECUTE` from `PUBLIC`, and grants `EXECUTE` strictly to `attendpro_app`:
+Every function below (`1` through `15`, matching `packages/db/prisma/migrations/20261210000000_m1_identity_rbac_audit/migration.sql` §5.1–§5.15 and the `15` `GRANT EXECUTE` statements) is owned by `attendpro_rls_definer` (`NOLOGIN BYPASSRLS`), pins `SET search_path = pg_catalog, public, pg_temp`, revokes `EXECUTE` from `PUBLIC`, and grants `EXECUTE` strictly to `attendpro_app`:
 
 | # | Function | Arguments | Return / Purpose |
 |---|---|---|---|
@@ -173,13 +173,13 @@ Every function below is owned by `attendpro_rls_definer` (`NOLOGIN BYPASSRLS`), 
 | 3 | `public.app_caller_is_institution_reader()` | none | Checks active `MAIN_ADMIN`/`PRINCIPAL`/`AUDITOR` assignment without RLS recursion. |
 | 4 | `public.app_caller_department_ids()` | none | Returns active `DEPARTMENT` `scope_id[]` for caller + active role without RLS recursion. |
 | 5 | `public.app_caller_can_read_user(UUID)` | `p_target_user_id` | Self, institution readers, or `HOD` department-scoped target visibility. |
-| 5b | `public.app_user_has_no_assignments(UUID)` | `p_target_user_id` | Allows `HOD` `INSERT ... RETURNING *` visibility strictly for transient unassigned `INVITED` rows within creating transaction before role insert commits. |
-| 6 | `public.auth_main_admin_exists()` | none | Checks if any non-deactivated `MAIN_ADMIN` assignment exists. |
-| 7 | `public.auth_create_initial_main_admin(...)` | bootstrap token hash, admin fields, encrypted TOTP, recovery hashes | Advisory-locked initial bootstrap returning `(ok, status_code, user_id, attempts_remaining)`. Never raises on invalid/expired/locked/already-bootstrapped tokens so `failed_attempts` and `admin.bootstrap_rejected` audit rows commit. |
-| 8 | `public.auth_lookup_login_identity(TEXT)` | `p_identifier` | Pre-auth lookup by `institutional_id` or case-insensitive `email`. |
-| 9 | `public.auth_list_active_roles_for_user(UUID)` | `p_user_id` | Lists active non-revoked role assignments for sign-in / role resolution. |
-| 10 | `public.auth_record_login_failure(UUID, INT, INT)` | `p_user_id`, lockout mins, max attempts | Increments failed count and sets `LOCKED` + `locked_until` atomically (`AT-25`). |
-| 11 | `public.auth_resolve_session_by_token_hash(TEXT)` | `p_token_hash` | Pre-auth session & user status lookup inside `AuthGuard`. |
-| 12 | `public.auth_resolve_activation_token(TEXT)` | `p_token_hash` | Pre-auth 72h invite lookup (`AT-24`). |
-| 13 | `public.auth_resolve_reset_token(TEXT)` | `p_token_hash` | Pre-auth 30m password-reset token lookup (`G-01`). |
-| 14 | `public.auth_consume_recovery_code(UUID, TEXT)` | `p_user_id`, `p_code_hash` | Atomically marks one unused MFA recovery code used (`G-03`). |
+| 6 | `public.app_user_has_no_assignments(UUID)` | `p_target_user_id` | Allows `HOD` `INSERT ... RETURNING *` visibility strictly for transient unassigned `INVITED` rows within creating transaction before role insert commits. |
+| 7 | `public.auth_main_admin_exists()` | none | Checks if any non-deactivated `MAIN_ADMIN` assignment exists. |
+| 8 | `public.auth_create_initial_main_admin(...)` | bootstrap token hash, admin fields, encrypted TOTP, recovery hashes | Advisory-locked initial bootstrap returning `(ok, status_code, user_id, attempts_remaining)`. Never raises on invalid/expired/locked/already-bootstrapped tokens so `failed_attempts` and `admin.bootstrap_rejected` audit rows commit. |
+| 9 | `public.auth_lookup_login_identity(TEXT)` | `p_identifier` | Pre-auth lookup by `institutional_id` or case-insensitive `email`. |
+| 10 | `public.auth_list_active_roles_for_user(UUID)` | `p_user_id` | Lists active non-revoked role assignments for sign-in / role resolution. |
+| 11 | `public.auth_record_login_failure(UUID, INT, INT)` | `p_user_id`, lockout mins, max attempts | Increments failed count and sets `LOCKED` + `locked_until` atomically (`AT-25`). |
+| 12 | `public.auth_resolve_session_by_token_hash(TEXT)` | `p_token_hash` | Pre-auth session & user status lookup inside `AuthGuard`. |
+| 13 | `public.auth_resolve_activation_token(TEXT)` | `p_token_hash` | Pre-auth 72h invite lookup (`AT-24`). |
+| 14 | `public.auth_resolve_reset_token(TEXT)` | `p_token_hash` | Pre-auth 30m password-reset token lookup (`G-01`). |
+| 15 | `public.auth_consume_recovery_code(UUID, TEXT)` | `p_user_id`, `p_code_hash` | Atomically marks one unused MFA recovery code used (`G-03`). |

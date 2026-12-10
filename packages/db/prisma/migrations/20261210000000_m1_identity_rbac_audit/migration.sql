@@ -344,7 +344,7 @@ BEGIN
 END
 $$;
 
--- 5. SECURITY DEFINER Inventory (13 functions owned by attendpro_rls_definer)
+-- 5. SECURITY DEFINER Inventory (15 functions owned by attendpro_rls_definer)
 
 -- 5.1 app_caller_user_id()
 CREATE OR REPLACE FUNCTION public.app_caller_user_id()
@@ -466,7 +466,7 @@ $$;
 ALTER FUNCTION public.app_caller_can_read_user(UUID) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.app_caller_can_read_user(UUID) FROM PUBLIC;
 
--- 5.5b app_user_has_no_assignments(target_user_id uuid): evaluates strictly for transient uncommitted INSERT ... RETURNING by HOD
+-- 5.6 app_user_has_no_assignments(target_user_id uuid): evaluates strictly for transient uncommitted INSERT ... RETURNING by HOD
 CREATE OR REPLACE FUNCTION public.app_user_has_no_assignments(p_target_user_id UUID)
 RETURNS BOOLEAN
 LANGUAGE sql
@@ -481,7 +481,7 @@ $$;
 ALTER FUNCTION public.app_user_has_no_assignments(UUID) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.app_user_has_no_assignments(UUID) FROM PUBLIC;
 
--- 5.6 auth_main_admin_exists()
+-- 5.7 auth_main_admin_exists()
 CREATE OR REPLACE FUNCTION public.auth_main_admin_exists()
 RETURNS BOOLEAN
 LANGUAGE sql
@@ -502,7 +502,7 @@ $$;
 ALTER FUNCTION public.auth_main_admin_exists() OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_main_admin_exists() FROM PUBLIC;
 
--- 5.7 auth_create_initial_main_admin(...) — NON-ROLLING-BACK structured return on rejection
+-- 5.8 auth_create_initial_main_admin(...) — NON-ROLLING-BACK structured return on rejection
 CREATE OR REPLACE FUNCTION public.auth_create_initial_main_admin(
   p_bootstrap_token_hash TEXT,
   p_institutional_id TEXT,
@@ -722,7 +722,7 @@ $$;
 ALTER FUNCTION public.auth_create_initial_main_admin(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[]) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_create_initial_main_admin(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[]) FROM PUBLIC;
 
--- 5.8 auth_lookup_login_identity(p_identifier text)
+-- 5.9 auth_lookup_login_identity(p_identifier text)
 CREATE OR REPLACE FUNCTION public.auth_lookup_login_identity(p_identifier TEXT)
 RETURNS TABLE (
   user_id UUID,
@@ -766,7 +766,7 @@ $$;
 ALTER FUNCTION public.auth_lookup_login_identity(TEXT) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_lookup_login_identity(TEXT) FROM PUBLIC;
 
--- 5.9 auth_list_active_roles_for_user(p_user_id uuid)
+-- 5.10 auth_list_active_roles_for_user(p_user_id uuid)
 CREATE OR REPLACE FUNCTION public.auth_list_active_roles_for_user(p_user_id UUID)
 RETURNS TABLE (
   role "Role",
@@ -789,7 +789,7 @@ $$;
 ALTER FUNCTION public.auth_list_active_roles_for_user(UUID) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_list_active_roles_for_user(UUID) FROM PUBLIC;
 
--- 5.10 auth_record_login_failure(p_user_id uuid, p_lockout_minutes int, p_max_attempts int)
+-- 5.11 auth_record_login_failure(p_user_id uuid, p_lockout_minutes int, p_max_attempts int)
 CREATE OR REPLACE FUNCTION public.auth_record_login_failure(
   p_user_id UUID,
   p_lockout_minutes INTEGER DEFAULT 15,
@@ -851,7 +851,7 @@ $$;
 ALTER FUNCTION public.auth_record_login_failure(UUID, INTEGER, INTEGER) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_record_login_failure(UUID, INTEGER, INTEGER) FROM PUBLIC;
 
--- 5.11 auth_resolve_session_by_token_hash(p_token_hash text)
+-- 5.12 auth_resolve_session_by_token_hash(p_token_hash text)
 CREATE OR REPLACE FUNCTION public.auth_resolve_session_by_token_hash(p_token_hash TEXT)
 RETURNS TABLE (
   session_id UUID,
@@ -899,7 +899,7 @@ $$;
 ALTER FUNCTION public.auth_resolve_session_by_token_hash(TEXT) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_resolve_session_by_token_hash(TEXT) FROM PUBLIC;
 
--- 5.12 auth_resolve_activation_token(p_token_hash text) & auth_resolve_reset_token(p_token_hash text)
+-- 5.13 auth_resolve_activation_token(p_token_hash text)
 CREATE OR REPLACE FUNCTION public.auth_resolve_activation_token(p_token_hash TEXT)
 RETURNS TABLE (
   token_id UUID,
@@ -937,6 +937,7 @@ $$;
 ALTER FUNCTION public.auth_resolve_activation_token(TEXT) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_resolve_activation_token(TEXT) FROM PUBLIC;
 
+-- 5.14 auth_resolve_reset_token(p_token_hash text)
 CREATE OR REPLACE FUNCTION public.auth_resolve_reset_token(p_token_hash TEXT)
 RETURNS TABLE (
   token_id UUID,
@@ -970,7 +971,7 @@ $$;
 ALTER FUNCTION public.auth_resolve_reset_token(TEXT) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_resolve_reset_token(TEXT) FROM PUBLIC;
 
--- 5.13 auth_consume_recovery_code(p_user_id uuid, p_code_hash text)
+-- 5.15 auth_consume_recovery_code(p_user_id uuid, p_code_hash text)
 CREATE OR REPLACE FUNCTION public.auth_consume_recovery_code(p_user_id UUID, p_code_hash TEXT)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
@@ -994,7 +995,7 @@ $$;
 ALTER FUNCTION public.auth_consume_recovery_code(UUID, TEXT) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.auth_consume_recovery_code(UUID, TEXT) FROM PUBLIC;
 
--- Grant EXECUTE on all 13 SECURITY DEFINER functions strictly to attendpro_app
+-- Grant EXECUTE on all 15 SECURITY DEFINER functions strictly to attendpro_app
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'attendpro_app') THEN

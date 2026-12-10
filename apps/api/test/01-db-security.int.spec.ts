@@ -109,21 +109,21 @@ describe('M1 Database Security, Forced RLS, Bootstrap & Append-Only Audit Integr
     );
     expect(auditCountAfter4.rows[0].cnt).toBe(4);
 
-    // 3. CLI call with wrong token (5th attempt) must exit 1 AND lock challenge in DB
-    const cliFail = spawnSync(
+    // 2b. CLI must refuse secret flags (--token / --password) on argv without echoing them
+    const cliArgReject = spawnSync(
       'node',
       [
         'scripts/admin-bootstrap.mjs',
         '--token',
-        'completely-unknown-forged-token',
+        'forged-argv-token-must-never-appear',
+        '--password',
+        'ForgedArgvPassword!99',
         '--institutional-id',
         'ADM-001',
         '--full-name',
         'Main Admin One',
         '--email',
         'admin@attendpro.local',
-        '--password',
-        'Str0ngBootstrapPass!2026',
       ],
       {
         cwd: ROOT_DIR,
@@ -132,8 +132,35 @@ describe('M1 Database Security, Forced RLS, Bootstrap & Append-Only Audit Integr
         encoding: 'utf8',
       },
     );
+    expect(cliArgReject.status).toBe(1);
+    expect(cliArgReject.stderr).toContain('prohibited');
+    expect(cliArgReject.stdout + cliArgReject.stderr).not.toContain('forged-argv-token-must-never-appear');
+    expect(cliArgReject.stdout + cliArgReject.stderr).not.toContain('ForgedArgvPassword!99');
+
+    // 3. CLI call with wrong token via --token-stdin (5th attempt) must exit 1 AND lock challenge in DB
+    const cliFail = spawnSync(
+      'node',
+      [
+        'scripts/admin-bootstrap.mjs',
+        '--token-stdin',
+        '--institutional-id',
+        'ADM-001',
+        '--full-name',
+        'Main Admin One',
+        '--email',
+        'admin@attendpro.local',
+      ],
+      {
+        cwd: ROOT_DIR,
+        env: { ...process.env, DATABASE_URL: appUrl },
+        input: 'completely-unknown-forged-token\nStr0ngBootstrapPass!2026\n',
+        encoding: 'utf8',
+      },
+    );
     expect(cliFail.status).toBe(1);
     expect(cliFail.stderr).toContain('CHALLENGE_LOCKED');
+    expect(cliFail.stdout + cliFail.stderr).not.toContain('completely-unknown-forged-token');
+    expect(cliFail.stdout + cliFail.stderr).not.toContain('Str0ngBootstrapPass!2026');
 
     const lockedCheck = await adminPool.query(
       'SELECT failed_attempts, consumed_at FROM public.admin_bootstrap_challenges ORDER BY created_at DESC LIMIT 1',
@@ -154,27 +181,26 @@ describe('M1 Database Security, Forced RLS, Bootstrap & Append-Only Audit Integr
       'node',
       [
         'scripts/admin-bootstrap.mjs',
-        '--token',
-        validToken,
+        '--token-stdin',
         '--institutional-id',
         'ADM-001',
         '--full-name',
         'Main Admin One',
         '--email',
         'admin@attendpro.local',
-        '--password',
-        'Str0ngBootstrapPass!2026',
       ],
       {
         cwd: ROOT_DIR,
         env: { ...process.env, DATABASE_URL: appUrl },
-        input: '',
+        input: `${validToken}\nStr0ngBootstrapPass!2026\n`,
         encoding: 'utf8',
       },
     );
     expect(cliOk.status).toBe(0);
     expect(cliOk.stdout).toContain('Initial MAIN_ADMIN created successfully');
     expect(cliOk.stdout).toContain('otpauth://totp/');
+    expect(cliOk.stdout + cliOk.stderr).not.toContain(validToken);
+    expect(cliOk.stdout + cliOk.stderr).not.toContain('Str0ngBootstrapPass!2026');
 
     const existsRes = await appPool.query('SELECT public.auth_main_admin_exists() AS exists');
     expect(existsRes.rows[0].exists).toBe(true);

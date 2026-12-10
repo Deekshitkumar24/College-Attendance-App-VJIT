@@ -75,20 +75,18 @@ describe('M1 Auth, Security, MFA, Rate Limit, Forced RLS & RBAC End-to-End API I
         'node',
         [
           'scripts/admin-bootstrap.mjs',
-          '--token',
-          token,
+          '--token-stdin',
           '--institutional-id',
           'M1-ADMIN-1',
           '--full-name',
           'M1 Main Admin',
           '--email',
           'm1admin@attendpro.local',
-          '--password',
-          'MainAdmin!Secure2026',
         ],
         {
           cwd: ROOT_DIR,
           env: { ...process.env, DATABASE_URL: appUrl },
+          input: `${token}\nMainAdmin!Secure2026\n`,
           encoding: 'utf8',
         },
       );

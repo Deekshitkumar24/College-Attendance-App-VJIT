@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "typecheck": "turbo run typecheck",
-    "test": "node scripts/guard-mock-data.mjs && turbo run test && node scripts/guard-mock-data.test.mjs",
+    "test": "node scripts/guard-mock-data.mjs && turbo run test && node scripts/guard-mock-data.test.mjs && node scripts/bootstrap-input.test.mjs",
     "test:int": "node scripts/test-int.mjs",
     "e2e": "pnpm --filter @attendpro/web e2e",
     "db:migrate": "node scripts/db-migrate.mjs",
