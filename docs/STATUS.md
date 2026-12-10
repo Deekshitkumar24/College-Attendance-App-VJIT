@@ -1,9 +1,9 @@
 # STATUS.md
 
-Milestone: **M2 Implemented (`m2-structure` — 23.0% MVP total [`15.0%` closed M0+M1 + `8.0%` M2 pending `SIGNOFF-M2`])** · **Closed: M0 (`G0`, 5.0%) & M1 (`SIGNOFF-M1`, 10.0%)**
-Last updated: 2026-12-10
+Milestone: **M2 SIGNED OFF (`SIGNOFF-M2` Approved at `6469eee` — 23.0% MVP [`5.0%` M0 + `10.0%` M1 + `8.0%` M2])** · **Closed: M0 (`G0`), M1 (`SIGNOFF-M1`) & M2 (`SIGNOFF-M2`)**
+Last updated: 2026-12-11
 
-## Done (M2 Implementation on `m2-structure`, Awaiting `SIGNOFF-M2`)
+## Done (M2 Signed Off at commit `6469eee`; Push/PR & M3 Pending Separate Authorization)
 - **M2 Domain & Shared (`packages/domain/`, `packages/shared/`):**
   - Added pure zero-I/O modules `structure/identifiers.ts` (`normalizeIdentifierPreserveLeadingZeros`), `structure/statuses.ts` (`resolveStatusDefinitionForDate`, `validateStatusDefinitionInput`, `ATTENDED`-only `0.00..1.00` weights, `NOT_RECORDED` locked `BLOCKING`), `structure/delegates.ts` (closed 9-capability allowlist -> 4 coarse M1 permissions with dual ceiling on `manage_section_incharges`, inclusive `[validFrom, validTo]` <= `180` inclusive calendar days `validTo <= validFrom + 179`), and `structure/subgroups.ts` (`ROLL_RANGE` / `IMPORT_COLUMN` preserving leading zeros).
   - Added strict `.strict()` DTOs in `packages/shared/src/schemas/structure.ts` rejecting deferred `logoStorageKey` (`Q-15`), `timezone` (`Q-09`), and immutable `admissionNo` updates.
@@ -20,7 +20,7 @@ Last updated: 2026-12-10
   - Note on `apps/web/next-env.d.ts`: Never staged or committed; running `next typegen` (`pnpm --filter @attendpro/web typecheck`) regenerated it back to `import "./.next/types/routes.d.ts";` and cleared its pre-existing uncommitted `.next/dev/types/routes.d.ts` working-tree delta.
 
 ## Not done
-- M3–M9 milestones and Launch Readiness (`77.0%` remaining; M3 cannot start until `SIGNOFF-M2` and `PLAN-M3` approvals).
+- M3–M9 milestones and Launch Readiness (`77.0%` remaining; awaiting separate authorization for push/PR of `m2-structure` and `PLAN-M3`).
 - Deferred / Out of Scope in M2: institution logo upload (`Q-15` / `501 LOGO_UPLOAD_DEFERRED_Q15`, `StoragePort` unchanged), timezone selection UI (`Q-09` provisional UTC), student self-service roster page UI polish / portal expansions beyond M2 scope, guardian portal (`OUT`), year-end promotion (`Q-08` / M9).
 
 ## Final verification results (branch `m2-structure`, 11 December 2026 — Post-Remediation)
@@ -38,7 +38,7 @@ Last updated: 2026-12-10
 - **KI-001 (S4 Low):** `eslint-config-next@16.5.1` peer warning (`eslint@^9` vs `eslint@10.16.0`); safe under root flat config.
 
 ## Pending approvals & open questions (`docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md`)
-- **`SIGNOFF-M2`:** Open — M2 implementation complete on `m2-structure`; waiting for owner sign-off before merging to `main` or planning M3.
+- **`SIGNOFF-M2`:** **SIGNED OFF** (`11 December 2026`) at verified remediation commit `6469eee` on local branch `m2-structure`, with the following explicitly accepted qualifications: (1) Remote GitHub Actions CI remains unverified until push is separately authorized; (2) `6` acceptance-test IDs (`AT-M2-06`, `09`, `D04`, `H02`, `S03`, `U03`) retain documented partial sub-scenario coverage; (3) original ZIP comparison remains pending; (4) all `OPEN`, `DEFAULT`, and `PROPOSED` decisions remain unconfirmed; (5) `docs/company.pdf` remains untouched and untracked; and (6) `apps/web/next-env.d.ts` is not to be recreated or modified without instruction. Awaiting separate authorization for push/PR, merge, and `PLAN-M3`.
 - **Unconfirmed Decisions:** `Q-01`–`Q-17` (`OPEN`), `D-01`–`D-31` except `D-07` (`DEFAULT, not yet confirmed`), `G-01`–`G-10` (`DEFAULT, not yet confirmed`), `M2-DEC-01`–`M2-DEC-09` (`PROPOSED, NOT YET CONFIRMED`), `ADR-002`, `ADR-004`, `ADR-005` (`DEFAULT, not yet confirmed`), rate limits & `attendpro_rls_definer` (`PROPOSED, NOT YET CONFIRMED`).
 - **Original ZIP comparison:** Pending — zero `.zip` files present in `E:\collegeattendance\`.
 - **SMS / WhatsApp / Production Email:** Untested in development (`G-06` uses Mailpit/email only); real provider integrations await `Q-10` credentials.
