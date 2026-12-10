@@ -1,7 +1,7 @@
 # CHANGELOG.md
 
-## 1.3 (10 December 2026) — Milestone M1 Built (Awaiting `SIGNOFF-M1`)
-- Built complete **M1 (`Accounts, Unified Login Portal, Roles, Security, Forced RLS & Append-Only Audit`)** on branch `m1-accounts` (ready for PR into `main` and Gate `SIGNOFF-M1`).
+## 1.3 (10 December 2026) — Milestone M1 Closed (`SIGNOFF-M1` Approved — 15% MVP)
+- Closed Milestone **M1 (`Accounts, Unified Login Portal, Roles, Security, Forced RLS & Append-Only Audit`)** upon owner Gate `SIGNOFF-M1` approval; PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) (`4541a0e`) merged into `main` at commit `4b2021a`. All unconfirmed institutional/architectural defaults (`D-14`, rate limits, `attendpro_rls_definer`/bootstrap design, `G-01`–`G-04`, `G-06`–`G-10`, `ADR-002`, `ADR-004`) remain unconfirmed.
 - Added `docs/M1_SCHEMA_DESIGN.md` (`PART K` design notes + 15 `SECURITY DEFINER` function inventory), Prisma schema models, and SQL migration `20261210000000_m1_identity_rbac_audit` implementing 11 M1 tables, `ENABLE`/`FORCE ROW LEVEL SECURITY`, non-rolling-back `auth_create_initial_main_admin`, append-only `audit_events` trigger, `AT-27` guardian consent RLS isolation (`guardian_student_links` & `guardian_consents`), and `attendpro_rls_definer` (`NOLOGIN BYPASSRLS`) isolation.
 - Enforced PostgreSQL session `TimeZone=UTC` (`options: '-c timezone=UTC'`) in `@attendpro/db` `createDbClient()` so Windows local timezone (`IST +05:30`) never shifts `TIMESTAMPTZ` session expiries.
 - Added CLI commands: `npm run admin:bootstrap:prepare`, `npm run admin:bootstrap` (hidden TTY secret prompts + `--token-stdin`, rejecting CLI secret flags), and `npm run mfa:rotate-keys`.

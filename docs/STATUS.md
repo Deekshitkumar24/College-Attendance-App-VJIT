@@ -1,10 +1,11 @@
 # STATUS.md
 
-Milestone: **M0 Closed (`G0` Approved — 5.0% MVP)** · **M1 Built on `m1-accounts` (Awaiting Gate `SIGNOFF-M1` — 10.0% pending sign-off)**
-Last updated: 2026-12-10 (18:50 IST)
+Milestone: **M0 & M1 Closed (`G0` + `SIGNOFF-M1` Approved — 15.0% MVP)** · **Next Gate: `PLAN-M2` (M2 Planning Only)**
+Last updated: 2026-12-10 (19:00 IST)
 
-## Done (M0 + M1 on branch `m1-accounts`)
+## Done (M0 + M1 Merged to `main`)
 - **M0 (Closed, 5.0%):** Monorepo, native PostgreSQL 16 + Memurai Developer + Mailpit + `.local-storage/`, `GET /api/v1/health`, `GUARD-01`/`GUARD-02`/`GUARD-03`, and green GitHub Actions CI on `main`.
+- **M1 (Closed, 10.0% — `SIGNOFF-M1` Approved, PR #1 merged at `4b2021adccf0620334f396dca5b55d138078e32d`):**
 - **M1 Schema, Migration & Privilege Hardening (`docs/M1_SCHEMA_DESIGN.md`, `packages/db/`):**
   - Added 11 M1 tables (`users`, `role_assignments`, `auth_sessions`, `activation_tokens`, `password_reset_tokens`, `otp_challenges`, `mfa_recovery_codes`, `guardian_student_links`, `guardian_consents`, `audit_events`, `admin_bootstrap_challenges`) with `ENABLE` + `FORCE ROW LEVEL SECURITY`.
   - Created `NOLOGIN` function-owner role `attendpro_rls_definer` (`BYPASSRLS`, `PROPOSED, NOT YET CONFIRMED`), kept `attendpro_app` strictly `NOBYPASSRLS`, revoked `CREATE` on `public` and `TEMP` on DB, revoked `UPDATE`/`DELETE`/`TRUNCATE` on `audit_events` + immutable trigger, and locked down `admin_bootstrap_challenges`.
@@ -22,8 +23,7 @@ Last updated: 2026-12-10 (18:50 IST)
   - Single `/login` page (password + student 6-digit OTP tabs + inline MFA challenge/enrolment + recovery codes), `/activate/[token]`, `/forgot-password`, `/reset-password/[token]`, `/account/security`, `/admin`, `/hod`, `/audit`, and authenticated role placeholder pages (`/principal`, `/incharge`, `/faculty`, `/student`, `/exam`) with strict `"You do not have access to this page"` boundaries.
 
 ## Not done
-- M1 Gate `SIGNOFF-M1` (open; PR awaiting CI verification + owner review before merging to `main`).
-- M2–M9 milestones and Launch Readiness (`85%` post-M1; M2 cannot begin until `SIGNOFF-M1`).
+- M2–M9 milestones and Launch Readiness (`85.0%` remaining; M2 cannot begin until Gate `PLAN-M2` is approved).
 
 ## Actual verification results (10 December 2026 — branch `m1-accounts`, post-PR #1 security review fixes)
 
@@ -40,13 +40,13 @@ Last updated: 2026-12-10 (18:50 IST)
 | `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright`) | `0` | **PASSED** | `4/4` Playwright + `@axe-core/playwright` (`wcag22aa`) tests passed (`m1-auth-rbac.spec.ts` `3/3`, `smoke.spec.ts` `1/1`) against built API (`:3001`) and Web (`:3000`) with zero accessibility violations. |
 | `git ls-files .env` | `0` | **PASSED (empty)** | `.env` is untracked and gitignored. |
 | `git grep -n -E "postgres(ql)?://[^ ]*:[^ ]*@"` | `0` | **PASSED (safe)** | Matches only `.env.example` placeholders (`CHANGE_ME_LOCAL_ONLY`) and `.github/workflows/ci.yml` ephemeral runner URLs (`attendpro_ci_only`, `postgres`). |
-| **GitHub Actions CI (`m1-accounts` PR #1 head `d48c6c7`)** | — | **PASSED (`completed` / `success`)** | PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) · Run ID **`48554198633`** (https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48554198633), branch `m1-accounts`, SHA `d48c6c72d9003cd4595dc38967664dffab702441` (both Ubuntu Native Services and Windows PowerShell jobs `success`). |
+| **GitHub Actions CI (PR #1 final head `4541a0e` + fix `d48c6c7`)** | — | **PASSED (`completed` / `success`)** | PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) merged into `main` (`4b2021a`) · Final PR-head Run **`48554788077`** (`4541a0e`) & fix Run **`48554198633`** (`d48c6c7`) both passed (`success` on Ubuntu & Windows). |
 
 ## Known issues (S1 to S4)
 - **KI-001 (S4 Low):** `eslint-config-next@16.5.1` peer warning (`eslint@^9` vs `eslint@10.16.0`); safe under root flat config.
 
 ## Pending approvals & open questions (`docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md`)
-- **`SIGNOFF-M1`:** Open — awaiting PR CI + owner sign-off before merging `m1-accounts` to `main` or starting `PLAN-M2`.
+- **`PLAN-M2`:** Open — M2 planning submitted for owner review; do not create `m2-structure` or write M2 code until `PLAN-M2` is approved.
 - **Unconfirmed M1/Standing Decisions:** `D-14` (`DEFAULT, not yet confirmed`), proposed rate limits `10/15m` account & `100/15m` IP (`PROPOSED, NOT YET CONFIRMED`), `attendpro_rls_definer` / bootstrap challenge design (`PROPOSED, NOT YET CONFIRMED`), `G-01`–`G-04`, `G-06`, `ADR-002`, `ADR-004` (`DEFAULT, not yet confirmed`).
 - **Original ZIP comparison:** Pending — no owner ZIP present in `E:\collegeattendance\`.
 - **SMS / WhatsApp / Production Email:** Untested in development; student OTP uses Mailpit/email (`G-06`). Real provider integrations await `Q-10` credentials.
