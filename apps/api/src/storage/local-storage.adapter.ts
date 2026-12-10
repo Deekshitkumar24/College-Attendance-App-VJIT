@@ -1,8 +1,9 @@
+import crypto from 'node:crypto';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DependencyHealth } from '@attendpro/shared';
-import type { StoragePort } from './storage.port.js';
+import type { StoragePort, StoredObjectMeta } from './storage.port.js';
 
 function resolveWorkspaceRoot(): string {
   let current = process.cwd();
@@ -25,8 +26,21 @@ export class LocalStorageAdapter implements StoragePort {
   constructor(baseDir?: string) {
     const configured = baseDir || process.env.LOCAL_STORAGE_PATH || '.local-storage';
     this.baseDir = path.isAbsolute(configured)
-      ? configured
+      ? path.resolve(configured)
       : path.resolve(resolveWorkspaceRoot(), configured);
+  }
+
+  private resolveSafePath(objectKey: string): string {
+    const clean = objectKey.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!clean || clean.includes('..') || path.isAbsolute(objectKey)) {
+      throw new Error(`STORAGE_INVALID_KEY:${objectKey}`);
+    }
+    const resolved = path.resolve(this.baseDir, clean);
+    const relative = path.relative(this.baseDir, resolved);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+      throw new Error(`STORAGE_PATH_TRAVERSAL_BLOCKED:${objectKey}`);
+    }
+    return resolved;
   }
 
   driverName(): string {
@@ -63,5 +77,48 @@ export class LocalStorageAdapter implements StoragePort {
       };
     }
   }
-}
 
+  async putObject(key: string, data: Buffer): Promise<StoredObjectMeta> {
+    const targetPath = this.resolveSafePath(key);
+    await fs.mkdir(path.dirname(targetPath), { recursive: true });
+    await fs.writeFile(targetPath, data);
+    const sha256 = crypto.createHash('sha256').update(data).digest('hex');
+    return {
+      key,
+      sha256,
+      sizeBytes: data.length,
+    };
+  }
+
+  async getObject(key: string): Promise<Buffer> {
+    const targetPath = this.resolveSafePath(key);
+    return fs.readFile(targetPath);
+  }
+
+  async deleteObject(key: string): Promise<'DELETED' | 'ABSENT_ALREADY'> {
+    const targetPath = this.resolveSafePath(key);
+    try {
+      await fs.unlink(targetPath);
+      return 'DELETED';
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (code === 'ENOENT') {
+        return 'ABSENT_ALREADY';
+      }
+      throw err;
+    }
+  }
+
+  async statObject(key: string): Promise<{ exists: boolean; sizeBytes: number }> {
+    const targetPath = this.resolveSafePath(key);
+    try {
+      const st = await fs.stat(targetPath);
+      return { exists: true, sizeBytes: st.size };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
+        return { exists: false, sizeBytes: 0 };
+      }
+      throw err;
+    }
+  }
+}
