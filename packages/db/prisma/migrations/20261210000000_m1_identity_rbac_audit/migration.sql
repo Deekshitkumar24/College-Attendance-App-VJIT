@@ -453,32 +453,33 @@ AS $$
     OR public.app_caller_is_institution_reader()
     OR (
       public.app_caller_active_role() = 'HOD'
-      AND (
-        EXISTS (
-          SELECT 1
-          FROM public.role_assignments ra
-          WHERE ra.user_id = p_target_user_id
-            AND ra.scope_type = 'DEPARTMENT'
-            AND ra.scope_id = ANY(public.app_caller_department_ids())
-            AND ra.revoked_at IS NULL
-        )
-        OR (
-          pg_catalog.cardinality(public.app_caller_department_ids()) > 0
-          AND EXISTS (
-            SELECT 1
-            FROM public.users u2
-            WHERE u2.id = p_target_user_id
-              AND u2.status = 'INVITED'
-              AND NOT EXISTS (
-                SELECT 1 FROM public.role_assignments ra2 WHERE ra2.user_id = p_target_user_id
-              )
-          )
-        )
+      AND EXISTS (
+        SELECT 1
+        FROM public.role_assignments ra
+        WHERE ra.user_id = p_target_user_id
+          AND ra.scope_type = 'DEPARTMENT'
+          AND ra.scope_id = ANY(public.app_caller_department_ids())
+          AND ra.revoked_at IS NULL
       )
     );
 $$;
 ALTER FUNCTION public.app_caller_can_read_user(UUID) OWNER TO attendpro_rls_definer;
 REVOKE ALL ON FUNCTION public.app_caller_can_read_user(UUID) FROM PUBLIC;
+
+-- 5.5b app_user_has_no_assignments(target_user_id uuid): evaluates strictly for transient uncommitted INSERT ... RETURNING by HOD
+CREATE OR REPLACE FUNCTION public.app_user_has_no_assignments(p_target_user_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+  SELECT NOT EXISTS (
+    SELECT 1 FROM public.role_assignments ra WHERE ra.user_id = p_target_user_id
+  );
+$$;
+ALTER FUNCTION public.app_user_has_no_assignments(UUID) OWNER TO attendpro_rls_definer;
+REVOKE ALL ON FUNCTION public.app_user_has_no_assignments(UUID) FROM PUBLIC;
 
 -- 5.6 auth_main_admin_exists()
 CREATE OR REPLACE FUNCTION public.auth_main_admin_exists()
@@ -1002,6 +1003,7 @@ BEGIN
     GRANT EXECUTE ON FUNCTION public.app_caller_is_institution_reader() TO attendpro_app;
     GRANT EXECUTE ON FUNCTION public.app_caller_department_ids() TO attendpro_app;
     GRANT EXECUTE ON FUNCTION public.app_caller_can_read_user(UUID) TO attendpro_app;
+    GRANT EXECUTE ON FUNCTION public.app_user_has_no_assignments(UUID) TO attendpro_app;
     GRANT EXECUTE ON FUNCTION public.auth_main_admin_exists() TO attendpro_app;
     GRANT EXECUTE ON FUNCTION public.auth_create_initial_main_admin(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[]) TO attendpro_app;
     GRANT EXECUTE ON FUNCTION public.auth_lookup_login_identity(TEXT) TO attendpro_app;
@@ -1021,7 +1023,15 @@ ALTER TABLE "users" FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY users_select_policy ON "users"
   FOR SELECT
-  USING (public.app_caller_can_read_user(id));
+  USING (
+    public.app_caller_can_read_user(id)
+    OR (
+      status = 'INVITED'
+      AND public.app_caller_active_role() = 'HOD'
+      AND pg_catalog.cardinality(public.app_caller_department_ids()) > 0
+      AND public.app_user_has_no_assignments(id)
+    )
+  );
 
 CREATE POLICY users_insert_policy ON "users"
   FOR INSERT

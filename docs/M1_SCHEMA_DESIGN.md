@@ -173,6 +173,7 @@ Every function below is owned by `attendpro_rls_definer` (`NOLOGIN BYPASSRLS`), 
 | 3 | `public.app_caller_is_institution_reader()` | none | Checks active `MAIN_ADMIN`/`PRINCIPAL`/`AUDITOR` assignment without RLS recursion. |
 | 4 | `public.app_caller_department_ids()` | none | Returns active `DEPARTMENT` `scope_id[]` for caller + active role without RLS recursion. |
 | 5 | `public.app_caller_can_read_user(UUID)` | `p_target_user_id` | Self, institution readers, or `HOD` department-scoped target visibility. |
+| 5b | `public.app_user_has_no_assignments(UUID)` | `p_target_user_id` | Allows `HOD` `INSERT ... RETURNING *` visibility strictly for transient unassigned `INVITED` rows within creating transaction before role insert commits. |
 | 6 | `public.auth_main_admin_exists()` | none | Checks if any non-deactivated `MAIN_ADMIN` assignment exists. |
 | 7 | `public.auth_create_initial_main_admin(...)` | bootstrap token hash, admin fields, encrypted TOTP, recovery hashes | Advisory-locked initial bootstrap returning `(ok, status_code, user_id, attempts_remaining)`. Never raises on invalid/expired/locked/already-bootstrapped tokens so `failed_attempts` and `admin.bootstrap_rejected` audit rows commit. |
 | 8 | `public.auth_lookup_login_identity(TEXT)` | `p_identifier` | Pre-auth lookup by `institutional_id` or case-insensitive `email`. |
