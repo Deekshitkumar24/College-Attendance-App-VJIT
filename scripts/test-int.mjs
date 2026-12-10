@@ -59,6 +59,16 @@ async function main() {
       );
     }
 
+    const definerCheck = await adminClient.query(
+      'SELECT 1 FROM pg_roles WHERE rolname = $1',
+      ['attendpro_rls_definer'],
+    );
+    if (definerCheck.rowCount === 0) {
+      await adminClient.query(
+        'CREATE ROLE "attendpro_rls_definer" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT BYPASSRLS',
+      );
+    }
+
     await adminClient.query(
       `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
       [testDbName],
@@ -97,6 +107,8 @@ async function main() {
     });
     await testAdminClient.connect();
     try {
+      await testAdminClient.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
+      await testAdminClient.query(`REVOKE TEMP ON DATABASE "${testDbName}" FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
       await testAdminClient.query(`GRANT USAGE ON SCHEMA public TO "${appUser}"`);
       await testAdminClient.query(
         `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${appUser}"`,
@@ -104,12 +116,25 @@ async function main() {
       await testAdminClient.query(
         `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${appUser}"`,
       );
+      await testAdminClient.query(
+        `DO $$ BEGIN IF to_regclass('public.admin_bootstrap_challenges') IS NOT NULL THEN REVOKE ALL ON public.admin_bootstrap_challenges FROM PUBLIC, "${appUser}"; END IF; END $$;`,
+      );
+      await testAdminClient.query(
+        `DO $$ BEGIN IF to_regclass('public.audit_events') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_events FROM PUBLIC, "${appUser}", "attendpro_rls_definer"; END IF; END $$;`,
+      );
+      await testAdminClient.query(
+        `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO "${appUser}"`,
+      );
+      await testAdminClient.query(
+        `DO $$ BEGIN IF to_regprocedure('public.prevent_audit_event_mutation()') IS NOT NULL THEN REVOKE EXECUTE ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC, "${appUser}"; END IF; END $$;`,
+      );
     } finally {
       await testAdminClient.end();
     }
 
     runPnpm(['--filter', '@attendpro/api', 'test:int'], {
       DATABASE_URL: testDbUrl,
+      DATABASE_ADMIN_URL: testAdminUrl,
     });
   } finally {
     const cleanupClient = new Client({

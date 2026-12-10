@@ -100,6 +100,11 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 | `eslint-config-next` | `16.5.1` | Next.js ESLint preset reference. |
 | `@playwright/test` | `1.65.2` | End-to-end browser testing for `apps/web`. |
 | `@axe-core/playwright` | `4.14.1` | Automated WCAG 2.2 AA accessibility verification in Playwright. |
+| `argon2` | `0.45.2` | Argon2id password hashing for API auth and `admin:bootstrap` CLI. |
+| `otpauth` | `9.6.0` | RFC 6238 TOTP MFA token generation and verification. |
+| `qrcode` / `@types/qrcode` | `1.5.4` / `1.5.6` | QR data-URL generation for TOTP MFA enrolment. |
+| `nodemailer` / `@types/nodemailer` | `10.6.6` / `8.0.2` | SMTP email delivery adapter targeting Mailpit in development. |
+| `cookie-parser` / `@types/cookie-parser` | `1.4.7` / `1.4.10` | HttpOnly cookie parsing middleware for NestJS Express sessions. |
 
 ---
 
@@ -154,6 +159,14 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 |---|---|---|---|
 | **Per-account rate limit** | `10 requests per 15 minutes per account` | Sign-in and MFA brute-force protection (`SRS §11.6`) | `PROPOSED, NOT YET CONFIRMED` |
 | **Per-IP ceiling** | `100 requests per 15 minutes per IP` | Generous campus-NAT IP ceiling avoiding whole-department lockouts (`BUILD_PLAN.md` §3, `SRS §11.6`) | `PROPOSED, NOT YET CONFIRMED` |
+
+### Milestone M1 Approval Record (`PLAN-M1`)
+- **Date:** 2026-12-10
+- **Status:** `CONFIRMED` (`"I explicitly approve PLAN-M1."` — authorises branch `m1-accounts` and M1 build within approved scope only; does **not** confirm `D-14`, proposed rate limits, `attendpro_rls_definer`/bootstrap design, `G-01`–`G-04`, `G-06`, `ADR-002`, or `ADR-004`).
+
+### Dedicated RLS Function-Owner & Bootstrap Challenge Design (`attendpro_rls_definer` / `admin_bootstrap_challenges`)
+- **Status:** `PROPOSED, NOT YET CONFIRMED`
+- **Summary:** Dedicated `NOLOGIN NOSUPERUSER BYPASSRLS` function owner (`attendpro_rls_definer`), `REVOKE CREATE ON SCHEMA public` + `REVOKE TEMP ON DATABASE` for untrusted roles, out-of-band 256-bit SHA-256 `admin_bootstrap_challenges` with return-based non-rollback rejection persistence, and documented `withRlsContext()` GUC trust boundary. See `docs/M1_SCHEMA_DESIGN.md`.
 
 ---
 

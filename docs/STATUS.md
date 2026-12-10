@@ -1,61 +1,52 @@
 # STATUS.md
 
-Milestone: **M0 Closed (`G0` Approved — 5.0% MVP Complete)**; Stage 2 (`PLAN-M1`) submitted for owner approval (do NOT write M1 code until `PLAN-M1` is ticked)
-Last updated: 2026-12-09 (17:50 IST)
+Milestone: **M0 Closed (`G0` Approved — 5.0% MVP)** · **M1 Built on `m1-accounts` (Awaiting Gate `SIGNOFF-M1` — 10.0% pending sign-off)**
+Last updated: 2026-12-10 (18:50 IST)
 
-## Done
-- Initialized `.gitignore` (ignores `.env`, `node_modules/`, `dist/`, `.next/`, `.turbo/`, `coverage/`, `.local-storage/`), `.gitattributes`, `.env.example`, and git repository (`main`).
-- Created pnpm + Turborepo monorepo (`apps/web`, `apps/api`, `apps/worker`, `packages/db`, `packages/domain`, `packages/shared`, `infra/seed`, `scripts/`).
-- Configured TypeScript `7.0.2` (`typescript-v7`) for `tsc` typechecks and TypeScript `6.0.3` npm alias (`typescript@npm:typescript@6.0.3`) for ESLint (`typescript-eslint`), NestJS CLI, and Next.js (`ADR-002`).
-- Configured Prisma `7.10.1` stable (avoiding `8.0.0-rc.42`) with `packages/db/prisma/schema.prisma`, initial migration `20261209000000_init_m0`, and non-owner PostgreSQL role `attendpro_app` (`NOBYPASSRLS`) via `scripts/db-migrate.mjs` (`ADR-004`).
-- Implemented `infra/seed/src/dev-seed.ts` (`pnpm db:seed:dev`) writing synthetic `system_metadata.demo_seed_status`.
-- Implemented `apps/api` NestJS 12 service with `GET /api/v1/health` (live PostgreSQL, `.local-storage/` via `StoragePort`, Redis/Memurai, and Mailpit SMTP checks + `demoSeedLoaded` from DB).
-- Implemented `apps/worker` BullMQ worker reusing `@attendpro/db`, `@attendpro/domain`, and `@attendpro/shared`, with `GET /health` on port `3002`.
-- Implemented `apps/web` Next.js 16 App Router UI with `GUARD-03` `DEMO DATA` banner (`apps/web/src/components/demo-banner.tsx`), live `HealthStatusPanel` with card and keyboard-operable data-table views, and `prefers-reduced-motion` CSS support.
-- Implemented `GUARD-01` & `GUARD-02` mock-data guard (`scripts/guard-mock-data.mjs`) and self-test (`scripts/guard-mock-data.test.mjs`).
-- Verified all native Windows services (no Docker, `ADR-001` `CONFIRMED`):
-  - **PostgreSQL 16:** `C:\Program Files\PostgreSQL\16` (`postgresql-x64-16` `Running`, `Automatic`)
-  - **Memurai Developer:** `C:\Program Files\Memurai\memurai.exe` (`Memurai` Windows service `Running`, `Automatic`, `127.0.0.1:6379` reachable)
-  - **Mailpit:** `E:\collegeattendance\tools\mailpit\mailpit.exe` (`v1.34.1`, `MAILPIT_PATH` set in `.env`, SMTP `127.0.0.1:1025` and UI `127.0.0.1:8025` verified during active run)
-  - **Local storage:** `.local-storage/` behind `StoragePort` (`LocalStorageAdapter`)
-- Moved pnpm/npm/Playwright caches off `C:` to `E:\collegeattendance\` (`C:` freed from ~2.05 GB to ~5.02 GB) and reinstalled Playwright Chromium (`v1255`) + Headless Shell + FFMPEG to `E:\collegeattendance\.playwright`; updated `apps/web/playwright.config.ts` so `PLAYWRIGHT_BROWSERS_PATH` takes precedence over system Chrome on Windows.
-- Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) using native PostgreSQL and Redis on Ubuntu (`ubuntu-latest` / Ubuntu 26.04 `resolute`) and Windows PowerShell checks (`ADR-003` `CONFIRMED`).
-- Created Stage 0/1 governance & specification docs: `docs/ADDENDUM_02.md`, `docs/MVP_FEATURE_CHART.md` (sections `3.1`–`3.16`, ungrouped feature rows, 14 `OUT` rows), and `docs/OPEN_QUESTIONS.md` (`Q-01`–`Q-10`).
-- Recorded decision statuses in `docs/DECISIONS.md`: `ADR-001` & `ADR-003` `CONFIRMED`; `ADR-002`, `ADR-004`, `ADR-005`, `D-01`–`D-06`, `D-08`–`D-31`, and `G-01`–`G-10` marked `DEFAULT, not yet confirmed`; `D-07` `SUPERSEDED by D-22`.
+## Done (M0 + M1 on branch `m1-accounts`)
+- **M0 (Closed, 5.0%):** Monorepo, native PostgreSQL 16 + Memurai Developer + Mailpit + `.local-storage/`, `GET /api/v1/health`, `GUARD-01`/`GUARD-02`/`GUARD-03`, and green GitHub Actions CI on `main`.
+- **M1 Schema, Migration & Privilege Hardening (`docs/M1_SCHEMA_DESIGN.md`, `packages/db/`):**
+  - Added 11 M1 tables (`users`, `role_assignments`, `auth_sessions`, `activation_tokens`, `password_reset_tokens`, `otp_challenges`, `mfa_recovery_codes`, `guardian_student_links`, `guardian_consents`, `audit_events`, `admin_bootstrap_challenges`) with `ENABLE` + `FORCE ROW LEVEL SECURITY`.
+  - Created `NOLOGIN` function-owner role `attendpro_rls_definer` (`BYPASSRLS`, `PROPOSED, NOT YET CONFIRMED`), kept `attendpro_app` strictly `NOBYPASSRLS`, revoked `CREATE` on `public` and `TEMP` on DB, revoked `UPDATE`/`DELETE`/`TRUNCATE` on `audit_events` + immutable trigger, and locked down `admin_bootstrap_challenges`.
+  - Configured PostgreSQL `options: '-c timezone=UTC'` in `createDbClient()` (`packages/db/src/client.ts`) preventing local OS timezone shifts on session expiry timestamps.
+- **Bootstrap & Security CLIs (`scripts/`):**
+  - `npm run admin:bootstrap:prepare` (creates 256-bit CSPRNG one-time bootstrap challenge via `DATABASE_ADMIN_URL`).
+  - `npm run admin:bootstrap` (connects as `attendpro_app`; calls non-rolling-back `auth_create_initial_main_admin` so failed attempts + `admin.bootstrap_rejected` audits persist and lock at 5 failures; refuses `--token` / `--password` CLI arguments; collects secrets via hidden TTY terminal input or non-interactive `--token-stdin` without echoing or logging; sets TOTP MFA + 10 recovery codes once and refuses re-execution).
+  - Reconciled `15` `SECURITY DEFINER` function inventory across `packages/db/prisma/migrations/20261210000000_m1_identity_rbac_audit/migration.sql` (§5.1–§5.15 + 15 `GRANT EXECUTE` statements) and `docs/M1_SCHEMA_DESIGN.md` §3.
+  - `npm run mfa:rotate-keys` (re-encrypts versioned AES-256-GCM `<ver>:<iv>:<tag>:<ct>` TOTP secrets across key rotations).
+- **Domain & Shared (`packages/domain/`, `packages/shared/`):**
+  - Declarative `SRS §5.5` central permission matrix (`ALL_CAPABILITIES` x `ALL_ROLES`), `AUTH_POLICY`, breached/length password validator, lockout evaluator, temporary role `<=180d` check, Zod auth DTOs, and PII masking (`maskEmail`, `maskPhone`, `redactLogFields`).
+- **API Auth, RBAC, Rate Limits, Mailpit & Audit (`apps/api/src/`):**
+  - Global `AuthGuard` + `PermissionGuard`, `HttpOnly` `SameSite=Lax` cookies (`attendpro_sid` + `attendpro_csrf`), double-submit CSRF & strict Origin middleware, Argon2id hashing, TOTP MFA (`otpauth` + `qrcode`) + 10 single-use recovery codes, 72h activation + resend prior-token invalidation (`AT-24`), 30m forgot/reset revoking all sessions (`G-01`), change password, Memurai Redis rate limits (`10/15m` account, `100/15m` IP — `PROPOSED, NOT YET CONFIRMED`) + 5-fail/15m lockout email (`AT-25`), student 6-digit email OTP (`G-06`, Mailpit-only in dev; SMS untested), multi-role header switcher with session rotation (`G-04`), instant suspension/deactivation revocation, cross-department `AT-09` isolation, and read-only `/audit-events` + formula-neutralized CSV export.
+- **Unified Portal & UI (`apps/web/src/`):**
+  - Single `/login` page (password + student 6-digit OTP tabs + inline MFA challenge/enrolment + recovery codes), `/activate/[token]`, `/forgot-password`, `/reset-password/[token]`, `/account/security`, `/admin`, `/hod`, `/audit`, and authenticated role placeholder pages (`/principal`, `/incharge`, `/faculty`, `/student`, `/exam`) with strict `"You do not have access to this page"` boundaries.
 
 ## Not done
-- M1–M9 milestones and Pilot Launch Readiness (`0%` of remaining `95%`; waiting on Gate `PLAN-M1` approval before any M1 code).
+- M1 Gate `SIGNOFF-M1` (open; PR awaiting CI verification + owner review before merging to `main`).
+- M2–M9 milestones and Launch Readiness (`85%` post-M1; M2 cannot begin until `SIGNOFF-M1`).
 
-## Actual verification results (9 December 2026)
+## Actual verification results (10 December 2026 — branch `m1-accounts`, post-PR #1 security review fixes)
 
 | Check / Command | Exit Code | Outcome | Observed output summary |
 |---|---|---|---|
-| `pnpm services:check` (with all native services active) | `0` | **PASSED** | `[PASS]` Node `v24.11.0`, `[PASS]` pnpm `10.15.1`, `[PASS]` PostgreSQL 16, `[PASS]` Redis / Memurai Developer (`localhost:6379`), `[PASS]` Mailpit (`E:\collegeattendance\tools\mailpit\mailpit.exe`, SMTP `localhost:1025`), `[PASS]` `.local-storage/`. *(Note: when Mailpit is stopped intentionally after dev teardown, `services:check` accurately reports Mailpit `ECONNREFUSED`.)* |
-| `pnpm dev` + Health check | `0` | **PASSED (`status: "ok"`)** | Web `:3000` (`200`); API `:3001/api/v1/health` (`200`, `status: "ok"`, `demoSeedLoaded: true`, `database: "up"`, `redis: "up"`, `mailpit: "up"`, `storage: "up"`); Worker `:3002/health` (`200`, `status: "ok"`, `database: "up"`, `redis: "up"`). Processes stopped cleanly after verification. |
-| `pnpm test:int` | `0` | **PASSED** | Ephemeral `attendpro_test`, migration `20261209000000_init_m0`, Supertest `GET /api/v1/health` passed (`1/1`), database dropped cleanly. |
-| `pnpm e2e` (against `E:\collegeattendance\.playwright`) | `0` | **PASSED** | Re-run after Playwright Chromium `159.0.8154.6` (`chromium-1255` / `chromium_headless_shell-1255`) install to `E:\collegeattendance\.playwright`: `Running 1 test using 1 worker ... ok 1 [chromium] > e2e\smoke.spec.ts:5:3 ... 1 passed (11.5s)`. Axe WCAG 2.2 AA `0` violations. |
-| `pnpm lint` | `0` | **PASSED** | `eslint .` passed with 0 errors and 0 warnings. |
-| `pnpm typecheck` | `0` | **PASSED** | `turbo run typecheck` passed 10/10 tasks via `scripts/tsc7.mjs` (`Version 7.0.2`). |
-| `pnpm test` | `0` | **PASSED** | `[guard:mock] PASSED`; Vitest passed across 6 packages (`14/14` unit tests); `[guard:mock:test] PASSED`. |
-| `pnpm build` | `0` | **PASSED** | `turbo run build` passed 6/6 tasks (`shared`, `domain`, `db`, `worker`, `api` `nest build`, `web` `next build`). |
-| `git ls-files .env` | `0` | **PASSED (no output)** | `.env` is git-ignored and not tracked. |
-| `git grep -n -E "postgres(ql)?://[^ ]*:[^ ]*@"` | `0` | **PASSED (no real credentials)** | Only `.env.example` placeholders (`CHANGE_ME_LOCAL_ONLY`) and ephemeral GitHub Actions CI runner URLs (`attendpro_ci_only`, `postgres`) matched. |
-| **GitHub Actions CI (`AttendPro CI`, pre-closure HEAD `16faffb`)** | — | **PASSED (`completed` / `success`)** | Run ID **`48287542395`** (https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48287542395), branch `main`, SHA `16faffb60a5052b3cc4dc6a32bb3fabb39f53e1e`. |
-
-## Acceptance & guard evidence
-- **M0 Bootstrap (`BUILD_PLAN.md` §15):** `pnpm services:check` (active stack) exits `0`; `GET /api/v1/health` returns HTTP `200` with `status: "ok"`; `pnpm dev` starts web (`:3000`), api (`:3001`), and worker (`:3002`); GitHub Actions CI passes on `main`.
-- **GUARD-01 & GUARD-02 (`ADDENDUM_01.md` §5.1, AT-40 partial):**
-  - `node scripts/guard-mock-data.mjs`: `[guard:mock] PASSED — Zero GUARD-01 / GUARD-02 violations in production sources.`
-  - `node scripts/guard-mock-data.test.mjs`: Plants `const probe = { source: "mockData" };` in `apps/web/src/.guard-probe-temp.ts`, verifies non-zero exit matching `mockData`, cleans up file, re-verifies pass (`[guard:mock:test] PASSED`).
-- **GUARD-03 (`ADDENDUM_01.md` §5.1):** Verified in `apps/web/src/components/demo-banner.test.ts` and `apps/web/e2e/smoke.spec.ts`.
+| `C:\` and `E:\` disk free space | `0` | **VERIFIED** | `C:\` = `3.4 GB`, `E:\` = `131.59 GB` (caches on `E:\collegeattendance\`). |
+| `pnpm services:check` (with Mailpit started) | `0` | **PASSED** | Node `v24.11.0`, pnpm `10.15.1`, PostgreSQL 16, Memurai Developer (`localhost:6379`), Mailpit (`E:\collegeattendance\tools\mailpit\mailpit.exe`, SMTP `localhost:1025`), `.local-storage/` all `[PASS]`. |
+| Live Mailpit SMTP probe (`nodemailer` -> `:1025` / `:8025`) | `0` | **PASSED** | `MAILPIT_COUNT=1 LATEST=M1 SMTP Mailpit Probe` confirmed against Mailpit HTTP API, then cleared. |
+| `pnpm lint` | `0` | **PASSED** | `eslint .` passed with `0` errors and `0` warnings. |
+| `pnpm typecheck` | `0` | **PASSED** | `turbo run typecheck` passed `10/10` tasks via TypeScript `7.0.2` (`scripts/tsc7.mjs`). |
+| `pnpm test` (`GUARD-01` + Vitest + `GUARD-02` + `bootstrap-input.test.mjs`) | `0` | **PASSED** | `[guard:mock] PASSED`; `28/28` Vitest unit tests (`9` turbo tasks, `6` packages, `0` skipped); `[guard:mock:test] PASSED`; `bootstrap-input.test.mjs` `8/8` tests passed (hidden TTY prompts, Ctrl+C cancellation + raw mode restore, `--token-stdin`, zero CLI/positional secret exposure). |
+| `pnpm build` | `0` | **PASSED** | `turbo run build` passed `6/6` tasks (`api` `nest build`, `web` `next build`, `worker`, `db`, `domain`, `shared`). |
+| `pnpm test:int` | `0` | **PASSED** | Ephemeral `attendpro_test` created, migrated (`2` migrations), tested across `3` suites / `9/9` tests (`01-db-security.int.spec.ts` `4/4` verifying CLI secret-arg rejection & `--token-stdin` no-echo, `02-auth-rbac.int.spec.ts` `4/4`, `health.int.spec.ts` `1/1`), and dropped cleanly. |
+| `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright`) | `0` | **PASSED** | `4/4` Playwright + `@axe-core/playwright` (`wcag22aa`) tests passed (`m1-auth-rbac.spec.ts` `3/3`, `smoke.spec.ts` `1/1`) against built API (`:3001`) and Web (`:3000`) with zero accessibility violations. |
+| `git ls-files .env` | `0` | **PASSED (empty)** | `.env` is untracked and gitignored. |
+| `git grep -n -E "postgres(ql)?://[^ ]*:[^ ]*@"` | `0` | **PASSED (safe)** | Matches only `.env.example` placeholders (`CHANGE_ME_LOCAL_ONLY`) and `.github/workflows/ci.yml` ephemeral runner URLs (`attendpro_ci_only`, `postgres`). |
+| **GitHub Actions CI (`m1-accounts` PR #1 head `d48c6c7`)** | — | **PASSED (`completed` / `success`)** | PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) · Run ID **`48554198633`** (https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48554198633), branch `m1-accounts`, SHA `d48c6c72d9003cd4595dc38967664dffab702441` (both Ubuntu Native Services and Windows PowerShell jobs `success`). |
 
 ## Known issues (S1 to S4)
-- **KI-001 (S4 Low):** `eslint-config-next@16.5.1` declares peer `eslint@^9`, while root uses `eslint@10.16.0` (peer warning during `pnpm install`). Safe for now because root `eslint.config.mjs` uses ESLint 10 flat config (`@eslint/js` + `typescript-eslint`) directly; `pnpm lint` exits `0` with zero errors/warnings.
+- **KI-001 (S4 Low):** `eslint-config-next@16.5.1` peer warning (`eslint@^9` vs `eslint@10.16.0`); safe under root flat config.
 
-## Open questions & pending approvals (`docs/OPEN_QUESTIONS.md`)
-- **`PLAN-M1`:** Revised plan submitted (guardian scope restricted to `AT-27` DB/RLS tables `guardian_student_links` and `guardian_consents` with guardian portal `OUT`; student OTP Mailpit-only in development; `D-14` sole M1 institutional decision); **awaiting explicit owner approval**.
-- **`D-14`** (`Local accounts with invitations and one-time codes; SSO later`): **`DEFAULT, not yet confirmed`** — awaiting explicit owner confirmation.
-- **Rate limits (`docs/DECISIONS.md`):** `10 requests per 15 minutes per account` and `100 requests per 15 minutes per IP` — **`PROPOSED, NOT YET CONFIRMED`**.
-- **Original ZIP comparison:** Pending — no owner ZIP file is present in `E:\collegeattendance\` to compare against `docs/MVP_FEATURE_CHART.md`.
-- **Open questions (`Q-01`–`Q-10`):** All 10 questions remain `OPEN` (no owner answers inferred from proposed defaults). Later milestone blockers: **`Q-05`** required before `PLAN-M5`; **`Q-07`** required before M3 live upload malware scanning; **`Q-08`** required before M9 year-end promotion (`Q-09` / `Q-10` needed for M2 / M8 production delivery).
-- **M0 closure CI (`main`):** Run ID `48307518541` (`b55955ca2e8fa7986f1a222056d6f61428b4e09f`) -> `completed` / `success`.
+## Pending approvals & open questions (`docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md`)
+- **`SIGNOFF-M1`:** Open — awaiting PR CI + owner sign-off before merging `m1-accounts` to `main` or starting `PLAN-M2`.
+- **Unconfirmed M1/Standing Decisions:** `D-14` (`DEFAULT, not yet confirmed`), proposed rate limits `10/15m` account & `100/15m` IP (`PROPOSED, NOT YET CONFIRMED`), `attendpro_rls_definer` / bootstrap challenge design (`PROPOSED, NOT YET CONFIRMED`), `G-01`–`G-04`, `G-06`, `ADR-002`, `ADR-004` (`DEFAULT, not yet confirmed`).
+- **Original ZIP comparison:** Pending — no owner ZIP present in `E:\collegeattendance\`.
+- **SMS / WhatsApp / Production Email:** Untested in development; student OTP uses Mailpit/email (`G-06`). Real provider integrations await `Q-10` credentials.

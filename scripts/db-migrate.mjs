@@ -50,6 +50,17 @@ async function ensureRoleAndDatabase(adminUrl, targetDbUrl) {
       console.log(`[db:migrate] Non-owner role "${appUser}" already exists.`);
     }
 
+    const definerCheck = await adminClient.query(
+      'SELECT 1 FROM pg_roles WHERE rolname = $1',
+      ['attendpro_rls_definer'],
+    );
+    if (definerCheck.rowCount === 0) {
+      await adminClient.query(
+        'CREATE ROLE "attendpro_rls_definer" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT BYPASSRLS',
+      );
+      console.log('[db:migrate] Created NOLOGIN role "attendpro_rls_definer" (BYPASSRLS).');
+    }
+
     const dbCheck = await adminClient.query('SELECT 1 FROM pg_database WHERE datname = $1', [
       dbName,
     ]);
@@ -66,10 +77,12 @@ async function ensureRoleAndDatabase(adminUrl, targetDbUrl) {
   return { dbName, appUser };
 }
 
-async function grantAppPrivileges(targetAdminUrl, appUser) {
+async function grantAppPrivileges(targetAdminUrl, appUser, dbName) {
   const dbClient = new Client({ connectionString: targetAdminUrl, connectionTimeoutMillis: 5000 });
   await dbClient.connect();
   try {
+    await dbClient.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
+    await dbClient.query(`REVOKE TEMP ON DATABASE "${dbName}" FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
     await dbClient.query(`GRANT USAGE ON SCHEMA public TO "${appUser}"`);
     await dbClient.query(
       `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${appUser}"`,
@@ -78,12 +91,18 @@ async function grantAppPrivileges(targetAdminUrl, appUser) {
       `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${appUser}"`,
     );
     await dbClient.query(
-      `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "${appUser}"`,
+      `DO $$ BEGIN IF to_regclass('public.admin_bootstrap_challenges') IS NOT NULL THEN REVOKE ALL ON public.admin_bootstrap_challenges FROM PUBLIC, "${appUser}"; END IF; END $$;`,
     );
     await dbClient.query(
-      `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO "${appUser}"`,
+      `DO $$ BEGIN IF to_regclass('public.audit_events') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_events FROM PUBLIC, "${appUser}", "attendpro_rls_definer"; END IF; END $$;`,
     );
-    console.log(`[db:migrate] Granted non-owner table/sequence privileges to "${appUser}".`);
+    await dbClient.query(
+      `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO "${appUser}"`,
+    );
+    await dbClient.query(
+      `DO $$ BEGIN IF to_regprocedure('public.prevent_audit_event_mutation()') IS NOT NULL THEN REVOKE EXECUTE ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC, "${appUser}"; END IF; END $$;`,
+    );
+    console.log(`[db:migrate] Applied hardened privileges for "${appUser}" and "attendpro_rls_definer".`);
   } finally {
     await dbClient.end();
   }
@@ -122,7 +141,7 @@ async function main() {
     });
   }
 
-  await grantAppPrivileges(targetAdminUrl, appUser);
+  await grantAppPrivileges(targetAdminUrl, appUser, dbName);
   console.log('[db:migrate] Done.');
 }
 

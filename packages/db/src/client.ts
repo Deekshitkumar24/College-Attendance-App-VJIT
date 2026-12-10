@@ -16,6 +16,7 @@ export function createDbClient(connectionString?: string): DbClientHandle {
 
   const pool = new Pool({
     connectionString: url,
+    options: '-c timezone=UTC',
     max: 10,
     connectionTimeoutMillis: 3000,
     idleTimeoutMillis: 10000,
