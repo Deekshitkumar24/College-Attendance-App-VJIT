@@ -355,6 +355,19 @@ describe('M2 Departments, HOD Pointer (AT-M2-03..05, H01..H02), Overlay Delegate
       });
     expect(subDelDenied.status).toBe(403);
 
+    // AT-M2-D05: Overlapping unrevoked delegate grant rejected 409 (23P01 excl_delegate_active_overlap)
+    const overlapGrant = await hodSession.agent
+      .post(`/api/v1/departments/${d1Id}/delegates`)
+      .set('x-csrf-token', hodSession.csrf)
+      .send({
+        userId: fac1.userId,
+        capabilities: ['view_structure'],
+        validFrom: utcToday,
+        validTo: addDaysYmd(utcToday, 10),
+        reason: 'Overlapping active grant attempt',
+      });
+    expect(overlapGrant.status).toBe(409);
+
     // AT-M2-D04: blank revoke reason fails; valid revoke succeeds
     const blankRevoke = await hodSession.agent
       .post(`/api/v1/departments/${d1Id}/delegates/${grantId}/revoke`)
@@ -367,6 +380,135 @@ describe('M2 Departments, HOD Pointer (AT-M2-03..05, H01..H02), Overlay Delegate
       .set('x-csrf-token', hodSession.csrf)
       .send({ reason: 'Term ended cleanly' });
     expect(okRevoke.status).toBe(200);
+
+    // AT-M2-D02: Live HOD dual ceiling (manage_section_incharges), HOD revocation & grantee underlying role revocation
+    const delIncUser = await h.createActiveUser({
+      institutionalId: 'DEL-INC-CAP',
+      fullName: 'Del Incharge Dual Ceiling',
+      email: 'delinccap@attendpro.local',
+      role: 'FACULTY',
+      scopeType: 'DEPARTMENT',
+      scopeId: d1Id,
+    });
+    const dualGrant = await hodSession.agent
+      .post(`/api/v1/departments/${d1Id}/delegates`)
+      .set('x-csrf-token', hodSession.csrf)
+      .send({
+        userId: delIncUser.userId,
+        capabilities: ['manage_holidays', 'manage_section_incharges'],
+        validFrom: utcToday,
+        validTo: addDaysYmd(utcToday, 10),
+        reason: 'Dual ceiling & revocation live checks',
+      });
+    expect(dualGrant.status).toBe(201);
+    const delIncSess = await h.loginAs({
+      identifier: delIncUser.email,
+      password: delIncUser.password,
+      totpSecret: delIncUser.totpSecret,
+    });
+
+    const delSvcCheck = h.app.get(DelegateAccessService);
+    const delAuthCtx = {
+      userId: delIncUser.userId,
+      activeRole: 'FACULTY' as const,
+      sessionId: 'd02-test',
+      mfaSatisfied: false,
+      assignments: [
+        {
+          role: 'FACULTY' as const,
+          scopeType: 'DEPARTMENT' as const,
+          scopeId: d1Id,
+          validFrom: new Date(0),
+          validTo: null,
+          revokedAt: null,
+        },
+      ],
+    };
+    await expect(
+      delSvcCheck.assertCanActOnDepartment({
+        auth: delAuthCtx,
+        departmentId: d1Id,
+        m1Capability: 'ROLE_ASSIGNMENT_WRITE',
+        delegateCapability: 'manage_section_incharges',
+        correlationId: 'd02-missing-role-write',
+        overrideHodCeilings: ['ORG_SECTION_WRITE'],
+      }),
+    ).rejects.toThrow(/ceiling/i);
+    await expect(
+      delSvcCheck.assertCanActOnDepartment({
+        auth: delAuthCtx,
+        departmentId: d1Id,
+        m1Capability: 'ROLE_ASSIGNMENT_WRITE',
+        delegateCapability: 'manage_section_incharges',
+        correlationId: 'd02-missing-sec-write',
+        overrideHodCeilings: ['ROLE_ASSIGNMENT_WRITE'],
+      }),
+    ).rejects.toThrow(/ceiling/i);
+    await expect(
+      delSvcCheck.assertCanActOnDepartment({
+        auth: delAuthCtx,
+        departmentId: d1Id,
+        m1Capability: 'ROLE_ASSIGNMENT_WRITE',
+        delegateCapability: 'manage_section_incharges',
+        correlationId: 'd02-both-ceilings',
+        overrideHodCeilings: ['ROLE_ASSIGNMENT_WRITE', 'ORG_SECTION_WRITE'],
+      }),
+    ).resolves.toBe('DELEGATE');
+
+    // Revoking live HOD kills delegate access immediately (API 403 + SQL helper false)
+    await h.adminPool.query(
+      `UPDATE public.role_assignments SET revoked_at = pg_catalog.now(), revoke_reason = 'AT-M2-D02 HOD revoked'
+       WHERE user_id = $1 AND role = 'HOD' AND scope_id = $2 AND revoked_at IS NULL`,
+      [hod1.userId, d1Id],
+    );
+    const afterHodRevoke = await delIncSess.agent
+      .post('/api/v1/holidays')
+      .set('x-csrf-token', delIncSess.csrf)
+      .send({
+        scopeType: 'DEPARTMENT',
+        departmentId: d1Id,
+        title: 'Blocked After HOD Revoke',
+        reason: 'Must reject',
+        startDate: utcToday,
+        endDate: utcToday,
+      });
+    expect(afterHodRevoke.status).toBe(403);
+    const sqlAfterHodRevoke = await h.runAsRls(delIncUser.userId, 'FACULTY', (c) =>
+      c.query<{ ok: boolean }>(`SELECT public.app_caller_has_delegate_capability($1::uuid, 'manage_holidays') AS ok`, [
+        d1Id,
+      ]),
+    );
+    expect(sqlAfterHodRevoke.rows[0]!.ok).toBe(false);
+
+    // Restoring HOD restores SQL capability, then revoking delegate underlying M1 FACULTY role kills access (403)
+    await h.adminPool.query(
+      `UPDATE public.role_assignments SET revoked_at = NULL, revoke_reason = NULL
+       WHERE user_id = $1 AND role = 'HOD' AND scope_id = $2`,
+      [hod1.userId, d1Id],
+    );
+    await h.adminPool.query(
+      `UPDATE public.role_assignments SET revoked_at = pg_catalog.now(), revoke_reason = 'AT-M2-D02 Grantee revoked'
+       WHERE user_id = $1 AND role = 'FACULTY' AND scope_id = $2 AND revoked_at IS NULL`,
+      [delIncUser.userId, d1Id],
+    );
+    const afterGranteeRevoke = await delIncSess.agent
+      .post('/api/v1/holidays')
+      .set('x-csrf-token', delIncSess.csrf)
+      .send({
+        scopeType: 'DEPARTMENT',
+        departmentId: d1Id,
+        title: 'Blocked After Grantee Revoke',
+        reason: 'Must reject',
+        startDate: utcToday,
+        endDate: utcToday,
+      });
+    expect(afterGranteeRevoke.status).toBe(403);
+    const sqlAfterGranteeRevoke = await h.runAsRls(delIncUser.userId, 'FACULTY', (c) =>
+      c.query<{ ok: boolean }>(`SELECT public.app_caller_has_delegate_capability($1::uuid, 'manage_holidays') AS ok`, [
+        d1Id,
+      ]),
+    );
+    expect(sqlAfterGranteeRevoke.rows[0]!.ok).toBe(false);
 
     // AT-M2-D03: Expired grant tx_expiry failure outcomes & concurrent single-audit lock
     const fac2 = await h.createActiveUser({
@@ -490,6 +632,31 @@ describe('M2 Departments, HOD Pointer (AT-M2-03..05, H01..H02), Overlay Delegate
       scopeType: 'DEPARTMENT',
       scopeId: deptId,
     });
+    const otherDeptFac = await h.createActiveUser({
+      institutionalId: 'SEC-OTHER-FAC',
+      fullName: 'Other Dept Faculty',
+      email: 'secotherfac@attendpro.local',
+      role: 'FACULTY',
+      scopeType: 'DEPARTMENT',
+      scopeId: otherDeptId,
+    });
+    const examUser = await h.createActiveUser({
+      institutionalId: 'SEC-EXAM-USER',
+      fullName: 'Exam Cell User',
+      email: 'secexamuser@attendpro.local',
+      role: 'EXAM_CELL',
+      scopeType: 'INSTITUTION',
+    });
+    const hodSess = await h.loginAs({
+      identifier: hod.email,
+      password: hod.password,
+      totpSecret: hod.totpSecret,
+    });
+    const examSess = await h.loginAs({
+      identifier: examUser.email,
+      password: examUser.password,
+      totpSecret: examUser.totpSecret,
+    });
 
     const prog = await admin.agent
       .post('/api/v1/programmes')
@@ -535,6 +702,36 @@ describe('M2 Departments, HOD Pointer (AT-M2-03..05, H01..H02), Overlay Delegate
         endDate: semEnd,
       });
     const semId = sem.body.id as string;
+
+    // AT-M2-08: Non-delegable calendar denied 403 for HOD & EXAM_CELL; EXAM_CELL 0 SQL rows
+    const hodYearDenied = await hodSess.agent
+      .post('/api/v1/academic-years')
+      .set('x-csrf-token', hodSess.csrf)
+      .send({ code: 'AY-HOD', name: 'Denied HOD Year', startDate: semStart, endDate: semEnd });
+    expect(hodYearDenied.status).toBe(403);
+    const hodSemDenied = await hodSess.agent
+      .post('/api/v1/semesters')
+      .set('x-csrf-token', hodSess.csrf)
+      .send({
+        academicYearId: yrId,
+        code: 'S-HOD',
+        name: 'Denied HOD Sem',
+        semesterNumber: 2,
+        startDate: semStart,
+        endDate: semEnd,
+      });
+    expect(hodSemDenied.status).toBe(403);
+    const examYearDenied = await examSess.agent
+      .post('/api/v1/academic-years')
+      .set('x-csrf-token', examSess.csrf)
+      .send({ code: 'AY-EX', name: 'Denied Exam Year', startDate: semStart, endDate: semEnd });
+    expect(examYearDenied.status).toBe(403);
+    const examSqlCal = await h.runAsRls(examUser.userId, 'EXAM_CELL', async (c) => {
+      const y = await c.query(`SELECT id FROM public.academic_years`);
+      const s = await c.query(`SELECT id FROM public.semesters`);
+      return (y.rowCount ?? 0) + (s.rowCount ?? 0);
+    });
+    expect(examSqlCal).toBe(0);
 
     const raCountBefore = await h.adminPool.query<{ cnt: number }>('SELECT count(*)::int AS cnt FROM public.role_assignments');
 
@@ -582,7 +779,7 @@ describe('M2 Departments, HOD Pointer (AT-M2-03..05, H01..H02), Overlay Delegate
     expect(secA.status).toBe(201);
     const secAId = secA.body.id as string;
 
-    await admin.agent
+    const secB = await admin.agent
       .post('/api/v1/sections')
       .set('x-csrf-token', admin.csrf)
       .send({
@@ -593,6 +790,8 @@ describe('M2 Departments, HOD Pointer (AT-M2-03..05, H01..H02), Overlay Delegate
         code: 'SEC1-B',
         name: 'Section 1B',
       });
+    expect(secB.status).toBe(201);
+    const secBId = secB.body.id as string;
 
     // Zero M1 role_assignments changes from M2 section in-charge binding!
     const raCountAfter = await h.adminPool.query<{ cnt: number }>('SELECT count(*)::int AS cnt FROM public.role_assignments');
@@ -694,6 +893,168 @@ describe('M2 Departments, HOD Pointer (AT-M2-03..05, H01..H02), Overlay Delegate
         validTo: addDaysYmd(utcToday, 20),
       });
     expect(allocCo.status).toBe(201);
+
+    // AT-M2-12 remaining subcases: sequential primary (+1 day), out-of-semester range (#40 -> 422), cross-dept faculty (#40 -> 422)
+    const allocSeq = await admin.agent
+      .post('/api/v1/allocations')
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        subjectOfferingId: offId,
+        facultyUserId: i1.userId,
+        isPrimary: true,
+        validFrom: addDaysYmd(utcToday, 11),
+        validTo: semEnd,
+      });
+    expect(allocSeq.status).toBe(201);
+
+    const allocOutOfSem = await admin.agent
+      .post('/api/v1/allocations')
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        subjectOfferingId: offId,
+        facultyUserId: facOnly.userId,
+        isPrimary: false,
+        validFrom: addDaysYmd(semStart, -5),
+        validTo: utcToday,
+      });
+    expect(allocOutOfSem.status).toBe(422);
+
+    const allocCrossDeptFac = await admin.agent
+      .post('/api/v1/allocations')
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        subjectOfferingId: offId,
+        facultyUserId: otherDeptFac.userId,
+        isPrimary: false,
+        validFrom: utcToday,
+        validTo: addDaysYmd(utcToday, 5),
+      });
+    expect(allocCrossDeptFac.status).toBe(422);
+
+    // AT-M2-11 API IMPORT_COLUMN + AT-M2-13 Multi-batch & multi-section same-date allocations allowed
+    const importColSave = await admin.agent
+      .put(`/api/v1/sections/${secBId}/subgroups`)
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        mode: 'IMPORT_COLUMN',
+        importColumnName: 'batch',
+        batchAValue: 'A',
+        batchBValue: 'B',
+      });
+    expect(importColSave.status).toBe(200);
+
+    const offSecABRes = await admin.agent
+      .post('/api/v1/offerings')
+      .set('x-csrf-token', admin.csrf)
+      .send({ sectionId: secAId, subjectId: subId, subgroupCode: 'BATCH_B' });
+    expect(offSecABRes.status).toBe(201);
+    const offSecABId = offSecABRes.body.id as string;
+
+    const offSecBARes = await admin.agent
+      .post('/api/v1/offerings')
+      .set('x-csrf-token', admin.csrf)
+      .send({ sectionId: secBId, subjectId: subId, subgroupCode: 'BATCH_A' });
+    expect(offSecBARes.status).toBe(201);
+    const offSecBAId = offSecBARes.body.id as string;
+
+    const multiBatchAlloc = await admin.agent
+      .post('/api/v1/allocations')
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        subjectOfferingId: offSecABId,
+        facultyUserId: facOnly.userId,
+        isPrimary: true,
+        validFrom: semStart,
+        validTo: addDaysYmd(utcToday, 10),
+      });
+    expect(multiBatchAlloc.status).toBe(201);
+
+    const multiSecAlloc = await admin.agent
+      .post('/api/v1/allocations')
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        subjectOfferingId: offSecBAId,
+        facultyUserId: facOnly.userId,
+        isPrimary: true,
+        validFrom: semStart,
+        validTo: addDaysYmd(utcToday, 10),
+      });
+    expect(multiSecAlloc.status).toBe(201);
+
+    // AT-M2-14: Positive MAIN_ADMIN institution holiday + positive manage_holidays delegate dept holiday + cross-dept/institution denial + EXAM_CELL 0 rows
+    const instHol = await admin.agent
+      .post('/api/v1/holidays')
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        scopeType: 'INSTITUTION',
+        title: 'Founders Day',
+        reason: 'Institution-wide holiday',
+        startDate: utcToday,
+        endDate: utcToday,
+      });
+    expect(instHol.status).toBe(201);
+
+    const holDelGrant = await hodSess.agent
+      .post(`/api/v1/departments/${deptId}/delegates`)
+      .set('x-csrf-token', hodSess.csrf)
+      .send({
+        userId: facOnly.userId,
+        capabilities: ['manage_holidays'],
+        validFrom: utcToday,
+        validTo: addDaysYmd(utcToday, 10),
+        reason: 'Department holiday coordinator',
+      });
+    expect(holDelGrant.status).toBe(201);
+
+    const facOnlySess = await h.loginAs({
+      identifier: facOnly.email,
+      password: facOnly.password,
+      totpSecret: facOnly.totpSecret,
+    });
+    const deptHolOk = await facOnlySess.agent
+      .post('/api/v1/holidays')
+      .set('x-csrf-token', facOnlySess.csrf)
+      .send({
+        scopeType: 'DEPARTMENT',
+        departmentId: deptId,
+        title: 'CS Symposium',
+        reason: 'Department event',
+        startDate: utcToday,
+        endDate: utcToday,
+      });
+    expect(deptHolOk.status).toBe(201);
+
+    const delInstHolDenied = await facOnlySess.agent
+      .post('/api/v1/holidays')
+      .set('x-csrf-token', facOnlySess.csrf)
+      .send({
+        scopeType: 'INSTITUTION',
+        title: 'Unauthorized Inst Holiday',
+        reason: 'Delegates cannot set institution holiday',
+        startDate: utcToday,
+        endDate: utcToday,
+      });
+    expect(delInstHolDenied.status).toBe(403);
+
+    const delCrossHolDenied = await facOnlySess.agent
+      .post('/api/v1/holidays')
+      .set('x-csrf-token', facOnlySess.csrf)
+      .send({
+        scopeType: 'DEPARTMENT',
+        departmentId: otherDeptId,
+        title: 'Unauthorized Cross Dept Holiday',
+        reason: 'Cannot create holiday for SEC2',
+        startDate: utcToday,
+        endDate: utcToday,
+      });
+    expect(delCrossHolDenied.status).toBe(403);
+
+    const examHolGet = await examSess.agent.get('/api/v1/holidays');
+    expect(examHolGet.status).toBe(403);
+    const examHolSql = await h.runAsRls(examUser.userId, 'EXAM_CELL', (c) =>
+      c.query(`SELECT id FROM public.holidays`),
+    );
+    expect(examHolSql.rowCount).toBe(0);
   });
 });
 

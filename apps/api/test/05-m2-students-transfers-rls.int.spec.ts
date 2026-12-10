@@ -199,10 +199,10 @@ describe('M2 Student Onboarding, Parent-Contact RLS (AT-M2-15, R01..R08) & Atomi
       .set('x-csrf-token', cacHodSess.csrf)
       .send({
         userId: cacFac.userId,
-        capabilities: ['manage_student_profile'],
+        capabilities: ['manage_student_profile', 'transfer_student', 'view_structure'],
         validFrom: semStart,
         validTo: addDaysYmd(utcToday, 30),
-        reason: 'Student profile assistant',
+        reason: 'Student profile, transfer & view assistant',
       });
 
     // AT-M2-U09: Non-MAIN_ADMIN cannot execute direct SQL INSERT INTO public.students (42501)
@@ -375,6 +375,112 @@ describe('M2 Student Onboarding, Parent-Contact RLS (AT-M2-15, R01..R08) & Atomi
       ),
     ).rejects.toThrow(/permission denied/i);
 
+    // AT-M2-R05: Zero-existence-leakage out-of-scope lookup (identical 404 envelope & zero profile_viewed audit)
+    const outOfScopeView = await cseHodSess.agent.get(`/api/v1/students/${s1Id}`);
+    const missingUuidView = await cseHodSess.agent.get(
+      '/api/v1/students/00000000-0000-4000-8000-999999999999',
+    );
+    expect(outOfScopeView.status).toBe(404);
+    expect(missingUuidView.status).toBe(404);
+    expect(outOfScopeView.body.code).toBe(missingUuidView.body.code);
+    expect(outOfScopeView.body.message).toBe(missingUuidView.body.message);
+    const cseProfileViewedAudit = await h.adminPool.query<{ cnt: number }>(
+      `SELECT count(*)::int AS cnt FROM public.audit_events WHERE actor_id = $1 AND action = 'student.profile_viewed'`,
+      [cseHod.userId],
+    );
+    expect(cseProfileViewedAudit.rows[0]!.cnt).toBe(0);
+
+    // AT-M2-U04 & U05: Direct SQL btree_gist enrolment overlap (23P01), zero '9999-12-31' sentinels & inverted interval (23514)
+    const sentinelCheck = await h.adminPool.query<{ cnt: number }>(
+      `SELECT count(*)::int AS cnt FROM public.student_enrolments WHERE effective_to = DATE '9999-12-31'`,
+    );
+    expect(sentinelCheck.rows[0]!.cnt).toBe(0);
+
+    await expect(
+      h.runAsRls(h.adminUserId, 'MAIN_ADMIN', (c) =>
+        c.query(
+          `INSERT INTO public.student_enrolments (student_id, student_user_id, section_id, roll_no_in_section, effective_from, effective_to, transfer_reason, created_by_id)
+           VALUES ($1, $2, $3, '901', $4::date, $5::date, 'Overlap probe', $6)`,
+          [s1Id, stuLoginUser.userId, secCacB, addDaysYmd(utcToday, -5), addDaysYmd(utcToday, 5), h.adminUserId],
+        ),
+      ),
+    ).rejects.toThrow(/exclusion constraint|conflicting key/i);
+
+    await expect(
+      h.runAsRls(h.adminUserId, 'MAIN_ADMIN', (c) =>
+        c.query(
+          `INSERT INTO public.student_enrolments (student_id, student_user_id, section_id, roll_no_in_section, effective_from, effective_to, transfer_reason, created_by_id)
+           VALUES ($1, $2, $3, '902', $4::date, $5::date, 'Inverted probe', $6)`,
+          [s1Id, stuLoginUser.userId, secCacB, utcToday, addDaysYmd(utcToday, -5), h.adminUserId],
+        ),
+      ),
+    ).rejects.toThrow(/chk_enrolment_interval_valid|check constraint/i);
+
+    await expect(
+      h.runAsRls(h.adminUserId, 'MAIN_ADMIN', (c) =>
+        c.query(
+          `INSERT INTO public.student_enrolments (student_id, student_user_id, section_id, roll_no_in_section, effective_from, effective_to, transfer_reason, created_by_id)
+           VALUES ($1, $2, $3, '903', $4::date, $4::date, 'Equal interval probe', $5)`,
+          [s1Id, stuLoginUser.userId, secCacB, utcToday, h.adminUserId],
+        ),
+      ),
+    ).rejects.toThrow(/chk_enrolment_interval_valid|check constraint/i);
+
+    // AT-M2-D06: Cross-department delegate transfer & section visibility denial
+    const delCrossTransfer = await delFacSess.agent
+      .post(`/api/v1/students/${s1Id}/transfer`)
+      .set('x-csrf-token', delFacSess.csrf)
+      .send({
+        targetSectionId: secCseA,
+        rollNoInSection: '088',
+        effectiveFrom: utcToday,
+        reason: 'Cross-dept attempt by CAC delegate',
+      });
+    expect(delCrossTransfer.status).toBe(403);
+    expect(delCrossTransfer.body.code).toBe('CROSS_DEPARTMENT_TRANSFER_FORBIDDEN');
+
+    const delCrossSecList = await delFacSess.agent.get(`/api/v1/sections?departmentId=${cseId}`);
+    expect(delCrossSecList.status).toBe(200);
+    expect(delCrossSecList.body).toEqual([]);
+
+    // AT-M2-U08: Transfer on existing start date / prior date -> 422 INVALID_TRANSFER_DATE & SQL 23514
+    const sameStartTransfer = await admin.agent
+      .post(`/api/v1/students/${s1Id}/transfer`)
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        targetSectionId: secCacB,
+        rollNoInSection: '089',
+        effectiveFrom: addDaysYmd(utcToday, -10),
+        reason: 'Same start date check',
+      });
+    expect(sameStartTransfer.status).toBe(422);
+    expect(sameStartTransfer.body.code).toBe('INVALID_TRANSFER_DATE');
+
+    const priorStartTransfer = await admin.agent
+      .post(`/api/v1/students/${s1Id}/transfer`)
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        targetSectionId: secCacB,
+        rollNoInSection: '089',
+        effectiveFrom: addDaysYmd(utcToday, -12),
+        reason: 'Prior date check',
+      });
+    expect(priorStartTransfer.status).toBe(422);
+
+    await expect(
+      h.runAsRls(h.adminUserId, 'MAIN_ADMIN', (c) =>
+        c.query(
+          `UPDATE public.student_enrolments SET effective_to = effective_from WHERE student_id = $1 AND effective_to IS NULL`,
+          [s1Id],
+        ),
+      ),
+    ).rejects.toMatchObject({
+      code: '23514',
+      message: expect.stringMatching(
+        /Enrolment effective_to must be strictly greater than effective_from|chk_enrolment_interval_valid/i,
+      ),
+    });
+
     // AT-M2-U03 & AT-M2-U06..U08: Transfers, same-start rejection, rollback atomicity, and AT-M2-R02 / R03 historical boundary!
     // Create S3 in CAC-B holding roll "001" so transfer collision causes full rollback (AT-M2-U07)
     await cacHodSess.agent
@@ -436,7 +542,7 @@ describe('M2 Student Onboarding, Parent-Contact RLS (AT-M2-15, R01..R08) & Atomi
       });
     expect(transferOk.status).toBe(201);
 
-    // Idempotent replay with K1 returns 200 without creating a duplicate audit row
+    // Idempotent replay with K1 returns 200 without creating a duplicate audit row; differing target with K1 returns 409 IDEMPOTENCY_KEY_CONFLICT (AT-M2-U06)
     const replayOk = await admin.agent
       .post(`/api/v1/students/${s1Id}/transfer`)
       .set('x-csrf-token', admin.csrf)
@@ -448,6 +554,52 @@ describe('M2 Student Onboarding, Parent-Contact RLS (AT-M2-15, R01..R08) & Atomi
         idempotencyKey: 'transfer-key-k1',
       });
     expect(replayOk.status).toBe(200);
+
+    const replayConflict = await admin.agent
+      .post(`/api/v1/students/${s1Id}/transfer`)
+      .set('x-csrf-token', admin.csrf)
+      .send({
+        targetSectionId: secCacB,
+        rollNoInSection: '055',
+        effectiveFrom: utcToday,
+        reason: 'Conflicting payload on reused idempotency key',
+        idempotencyKey: 'transfer-key-k1',
+      });
+    expect(replayConflict.status).toBe(409);
+    expect(replayConflict.body.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+
+    // AT-M2-U06: Parallel concurrent transfers on S2 serialize via FOR UPDATE (strictly 1 succeeds 201, 1 audit row)
+    const [race1, race2] = await Promise.all([
+      admin.agent
+        .post(`/api/v1/students/${s2Id}/transfer`)
+        .set('x-csrf-token', admin.csrf)
+        .send({
+          targetSectionId: secCacB,
+          rollNoInSection: '041',
+          effectiveFrom: utcToday,
+          reason: 'Concurrent race target roll 041',
+        }),
+      admin.agent
+        .post(`/api/v1/students/${s2Id}/transfer`)
+        .set('x-csrf-token', admin.csrf)
+        .send({
+          targetSectionId: secCacB,
+          rollNoInSection: '042',
+          effectiveFrom: utcToday,
+          reason: 'Concurrent race target B',
+        }),
+    ]);
+    const raceStatuses = [race1.status, race2.status].sort((a, b) => a - b);
+    expect(raceStatuses[0]).toBe(201);
+    expect([409, 422]).toContain(raceStatuses[1]);
+
+    const s2TransferAudits = await h.adminPool.query<{ cnt: number }>(
+      `SELECT count(*)::int AS cnt FROM public.audit_events
+       WHERE action = 'student.transferred'
+         AND entity_id IN (SELECT id::text FROM public.student_enrolments WHERE student_id = $1)`,
+      [s2Id],
+    );
+    expect(s2TransferAudits.rows[0]!.cnt).toBe(1);
 
     // AT-M2-R02 & AT-M2-R03 post-transfer verification for former CAC HOD:
     // - SELECT students -> 0 rows

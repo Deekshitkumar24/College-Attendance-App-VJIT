@@ -19,7 +19,8 @@ export const ALL_DELEGATE_CAPABILITIES = [
 export type DelegateCapability = (typeof ALL_DELEGATE_CAPABILITIES)[number];
 
 /**
- * Authoritative many-to-one mapping onto M1's 5 coarse permissions.
+ * Authoritative many-to-one mapping onto M1's 4 coarse permissions
+ * (`ORG_TERM_WRITE`, `ORG_SECTION_WRITE`, `ROLE_ASSIGNMENT_WRITE`, `ORG_DEPARTMENT_READ`).
  * Note: `manage_section_incharges` requires BOTH live HOD permissions.
  */
 export const DELEGATE_CAPABILITY_TO_M1_PERMISSIONS: Record<

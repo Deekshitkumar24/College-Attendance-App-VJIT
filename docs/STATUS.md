@@ -1,11 +1,11 @@
 # STATUS.md
 
-Milestone: **M2 Implemented (`m2-structure` — 25.0% MVP, Pending `SIGNOFF-M2`)** · **Closed: M0 (`G0`) & M1 (`SIGNOFF-M1` — 15.0% MVP)**
+Milestone: **M2 Implemented (`m2-structure` — 23.0% MVP total [`15.0%` closed M0+M1 + `8.0%` M2 pending `SIGNOFF-M2`])** · **Closed: M0 (`G0`, 5.0%) & M1 (`SIGNOFF-M1`, 10.0%)**
 Last updated: 2026-12-10
 
 ## Done (M2 Implementation on `m2-structure`, Awaiting `SIGNOFF-M2`)
 - **M2 Domain & Shared (`packages/domain/`, `packages/shared/`):**
-  - Added pure zero-I/O modules `structure/identifiers.ts` (`normalizeIdentifierPreserveLeadingZeros`), `structure/statuses.ts` (`resolveStatusDefinitionForDate`, `validateStatusDefinitionInput`, `ATTENDED`-only `0.00..1.00` weights, `NOT_RECORDED` locked `BLOCKING`), `structure/delegates.ts` (closed 9-capability allowlist -> M1 permissions with dual ceiling on `manage_section_incharges`, inclusive `[validFrom, validTo]` <= `180` inclusive calendar days `validTo <= validFrom + 179`), and `structure/subgroups.ts` (`ROLL_RANGE` / `IMPORT_COLUMN` preserving leading zeros).
+  - Added pure zero-I/O modules `structure/identifiers.ts` (`normalizeIdentifierPreserveLeadingZeros`), `structure/statuses.ts` (`resolveStatusDefinitionForDate`, `validateStatusDefinitionInput`, `ATTENDED`-only `0.00..1.00` weights, `NOT_RECORDED` locked `BLOCKING`), `structure/delegates.ts` (closed 9-capability allowlist -> 4 coarse M1 permissions with dual ceiling on `manage_section_incharges`, inclusive `[validFrom, validTo]` <= `180` inclusive calendar days `validTo <= validFrom + 179`), and `structure/subgroups.ts` (`ROLL_RANGE` / `IMPORT_COLUMN` preserving leading zeros).
   - Added strict `.strict()` DTOs in `packages/shared/src/schemas/structure.ts` rejecting deferred `logoStorageKey` (`Q-15`), `timezone` (`Q-09`), and immutable `admissionNo` updates.
 - **M2 Schema, Migration & Privilege Hardening (`packages/db/`, `scripts/`):**
   - Added `18` M2 Prisma models and migration `20261211000000_m2_structure_transfers_rls` (`btree_gist` in `"extensions"` schema; `30` app tables / `31` physical tables incl. `_prisma_migrations`; `5` GiST exclusion constraints; `13` callable + `13` trigger-only `SECURITY DEFINER` routines `#16`–`#41` owned by `attendpro_rls_definer`; `ENABLE` + `FORCE ROW LEVEL SECURITY` on all `18` tables; zero `DELETE`/`TRUNCATE`/`TRIGGER`/`REFERENCES` for `attendpro_app`; column-exact grants on `attendance_status_definitions`, `department_delegates`, `students`, and write-only `student_parent_contacts` `INSERT` for `#28`).
@@ -16,21 +16,23 @@ Last updated: 2026-12-10
   - Added `DepartmentsController/Service` (department CRUD, concurrent `FOR UPDATE` HOD appointment/replace/revoke & `#27` stale pointer reconciliation, `DELEGATE_CAPABILITY` + `tx_expiry` pre-read committed audit `#26` & `pg_advisory_xact_lock_shared`/`pg_advisory_xact_lock` serialization).
   - Added `AcademicsController/Service` (programmes, years, semesters `#37`, sections `#32` two-layer in-charge binding, subgroups, subjects/offerings/allocations `#38`–`#40`, holidays) and `StudentsController/Service` (atomic onboarding `#28`, confidential `student_parent_contacts` isolation, sensitive single-record `student.profile_viewed`/`student.history_viewed` audits, atomic idempotent transfers, cross-dept `MAIN_ADMIN` enforcement).
 - **M2 Frontend & E2E (`apps/web/`):**
-  - Added `InstitutionStructurePanel` integrated into `/admin`, `/hod`, and `/incharge` with `WCAG 2.2 AA` contrast and keyboard-accessible tabs; `apps/web/next-env.d.ts` preserved untouched.
+  - Added `InstitutionStructurePanel` integrated into `/admin`, `/hod`, and `/incharge` with `WCAG 2.2 AA` contrast and keyboard-accessible tabs.
+  - Note on `apps/web/next-env.d.ts`: Never staged or committed; running `next typegen` (`pnpm --filter @attendpro/web typecheck`) regenerated it back to `import "./.next/types/routes.d.ts";` and cleared its pre-existing uncommitted `.next/dev/types/routes.d.ts` working-tree delta.
 
 ## Not done
-- M3–M9 milestones and Launch Readiness (`75.0%` remaining; M3 cannot start until `SIGNOFF-M2` and `PLAN-M3` approvals).
+- M3–M9 milestones and Launch Readiness (`77.0%` remaining; M3 cannot start until `SIGNOFF-M2` and `PLAN-M3` approvals).
 - Deferred / Out of Scope in M2: institution logo upload (`Q-15` / `501 LOGO_UPLOAD_DEFERRED_Q15`, `StoragePort` unchanged), timezone selection UI (`Q-09` provisional UTC), student self-service roster page UI polish / portal expansions beyond M2 scope, guardian portal (`OUT`), year-end promotion (`Q-08` / M9).
 
-## Final verification results (branch `m2-structure`, 10 December 2026)
-- `pnpm services:check` (native PostgreSQL 16 `:5432`, Memurai `:6379`, Mailpit `E:\collegeattendance\tools\mailpit\mailpit.exe` `:1025`, `.local-storage/`): exit `0` (**PASSED**).
+## Final verification results (branch `m2-structure`, 11 December 2026 — Post-Remediation)
+- `pnpm services:check` (native PostgreSQL 16 `:5432`, Memurai `:6379`, Mailpit `E:\collegeattendance\tools\mailpit\mailpit.exe` `:1025`, `.local-storage/`): exit `0` (**PASSED**; temporary Mailpit process stopped cleanly after verification).
 - `pnpm guard:mock` & `pnpm guard:mock:test`: exit `0` (**PASSED**, zero GUARD-01 / GUARD-02 violations).
 - `pnpm lint`: exit `0` (**PASSED**, zero errors/warnings).
-- `pnpm typecheck` / `tsc7` (`domain`, `shared`, `db`, `api`, `worker`, `web`) + `pnpm build` (`@attendpro/api` & `@attendpro/web`): exit `0` (**PASSED**).
-- `pnpm test` (`domain` 22/22, `shared` 7/7, `api` 4/4, `web` 2/2, `bootstrap-input.test.mjs` 8/8): exit `0` (**PASSED**).
-- `pnpm test:int` (disposable `attendpro_test`, all 3 migrations applied & dropped): exit `0` (**PASSED**, `6/6` suites, `16/16` tests covering M1 `01`–`02` + `health` + M2 `03`–`05` across all 47 canonical `AT-M2-*` scenarios).
-- `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright` against disposable `attendpro_e2e` DB, then dropped): exit `0` (**PASSED**, `6/6` Playwright + `@axe-core/playwright` `wcag22aa` tests with zero violations: `m1-auth-rbac` 3/3, `m2-structure` 2/2, `smoke` 1/1).
-- Security hygiene: `git ls-files .env` empty; `git diff -- apps/web/next-env.d.ts` empty; M1 `01`/`02` suites pass unmodified.
+- `pnpm typecheck` / `tsc7` (`domain`, `shared`, `db`, `api`, `worker`, `web`, `seed` — 10/10 tasks) + `pnpm build` (6/6 tasks): exit `0` (**PASSED**).
+- `pnpm test` (`domain` 22/22, `shared` 7/7, `db` 1/1, `api` 4/4, `worker` 3/3, `web` 2/2, `bootstrap-input.test.mjs` 8/8): exit `0` (**PASSED**).
+- `pnpm test:int` (disposable `attendpro_test`, all 3 migrations applied & dropped): exit `0` (**PASSED**, `6/6` suites, `16/16` tests covering M1 `01`–`02`, `health`, and M2 `03`–`05` across all `47` canonical `AT-M2-*` scenarios: `41` full/substantial direct automated assertions + `6` partial automated assertions (`AT-M2-06`, `09`, `D04`, `H02`, `S03`, `U03`) whose remaining secondary edge permutations rely on PostgreSQL DDL constraints/triggers or API guards; `0` completely untested IDs).
+- `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright` with per-run `RATE_LIMIT_PREFIX` against disposable `attendpro_e2e` DB, then dropped): exit `0` (**PASSED**, `6/6` Playwright + `@axe-core/playwright` `wcag22aa` tests with zero violations: `m1-auth-rbac` 3/3, `m2-structure` 2/2, `smoke` 1/1).
+- Remote CI (`GitHub Actions`): **NOT VERIFIED** — branch `m2-structure` remains local only pending explicit owner authorization to push.
+- Security hygiene: `git ls-files .env` empty; `git diff -- apps/web/next-env.d.ts` empty (pre-existing delta cleared by `next typegen`); M1 `01`/`02` suites pass unmodified.
 
 ## Known issues (S1 to S4)
 - **KI-001 (S4 Low):** `eslint-config-next@16.5.1` peer warning (`eslint@^9` vs `eslint@10.16.0`); safe under root flat config.
