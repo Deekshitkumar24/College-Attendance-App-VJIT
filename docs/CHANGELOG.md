@@ -1,5 +1,13 @@
 # CHANGELOG.md
 
+## 1.3 (10 December 2026) — Milestone M1 Built (Awaiting `SIGNOFF-M1`)
+- Built complete **M1 (`Accounts, Unified Login Portal, Roles, Security, Forced RLS & Append-Only Audit`)** on branch `m1-accounts` (ready for PR into `main` and Gate `SIGNOFF-M1`).
+- Added `docs/M1_SCHEMA_DESIGN.md` (`PART K` design notes + 15 `SECURITY DEFINER` function inventory), Prisma schema models, and SQL migration `20261210000000_m1_identity_rbac_audit` implementing 11 M1 tables, `ENABLE`/`FORCE ROW LEVEL SECURITY`, non-rolling-back `auth_create_initial_main_admin`, append-only `audit_events` trigger, `AT-27` guardian consent RLS isolation (`guardian_student_links` & `guardian_consents`), and `attendpro_rls_definer` (`NOLOGIN BYPASSRLS`) isolation.
+- Enforced PostgreSQL session `TimeZone=UTC` (`options: '-c timezone=UTC'`) in `@attendpro/db` `createDbClient()` so Windows local timezone (`IST +05:30`) never shifts `TIMESTAMPTZ` session expiries.
+- Added CLI commands: `npm run admin:bootstrap:prepare`, `npm run admin:bootstrap`, and `npm run mfa:rotate-keys`.
+- Implemented `@attendpro/shared` auth schemas & PII masking utilities, `@attendpro/domain` central SRS §5.5 permission matrix & auth policies, and `apps/api` Auth/MFA/OTP/RateLimit/CSRF/Users/Audit endpoints.
+- Implemented `apps/web` unified `/login`, `/activate/[token]`, `/forgot-password`, `/reset-password/[token]`, `/account/security`, `/admin`, `/hod`, `/audit`, and authenticated role placeholder routes (`/principal`, `/incharge`, `/faculty`, `/student`, `/exam`), verified with Playwright + `@axe-core/playwright` (`wcag22aa` `0` violations).
+
 ## 1.2 (9 December 2026) — ADDENDUM_02 & M0 Closure (`G0` Approved)
 - Closed Milestone **M0 (Bootstrap)** at 5% total MVP progress upon owner Gate `G0` approval (`ADR-001` and `ADR-003` confirmed; all other defaults `D-01`–`D-31` except `D-07`, `G-01`–`G-10`, `ADR-002`, `ADR-004`, `ADR-005` remain `DEFAULT, not yet confirmed`).
 - Added `docs/ADDENDUM_02.md` capturing all Master Build Prompt v2 additions: single login portal & role redirects (`PART G`), invitation resend & import recovery (`ADDITIONS TO v2`), dashboard action lists, absentee/transition ratios (`J.5`, `D-29`), neutral label rule (`D-30`), auto-assignment (`D-31`), common report mailbox (`D-28`), `PART K` pre-migration design notes, and `PART H.11` exclusions (`OUT`).
