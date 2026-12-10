@@ -33,7 +33,7 @@ export function parseBootstrapCliArgs(argv) {
     }
 
     if (!arg.startsWith('--')) {
-      throw new Error(`Unexpected positional argument "${arg}". Positional secret arguments are prohibited.`);
+      throw new Error('Unexpected positional argument. Positional arguments are prohibited.');
     }
 
     const eqIdx = arg.indexOf('=');

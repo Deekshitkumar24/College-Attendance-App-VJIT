@@ -61,6 +61,7 @@ await test('parseBootstrapCliArgs rejects bootstrap token and password CLI argum
     ['--pass', 'UltraSecretPassword!123'],
     ['-p', 'UltraSecretPassword!123'],
     ['positional-secret'],
+    ['FAKE_POSITIONAL_SECRET_TOKEN_987654'],
   ];
 
   for (const argv of forbiddenCases) {
@@ -71,8 +72,28 @@ await test('parseBootstrapCliArgs rejects bootstrap token and password CLI argum
       caught = err;
     }
     assert.ok(caught instanceof Error, `Expected CLI rejection for ${argv.join(' ')}`);
-    assert.doesNotMatch(caught.message, /super-secret-bootstrap-token|UltraSecretPassword!123/);
+    assert.doesNotMatch(
+      caught.message,
+      /super-secret-bootstrap-token|UltraSecretPassword!123|positional-secret|FAKE_POSITIONAL_SECRET_TOKEN_987654/,
+    );
   }
+});
+
+await test('parseBootstrapCliArgs rejects positional secret without exposing it in the error message', () => {
+  const fakeSecret = 'POS_SECRET_SHOULD_NEVER_LEAK_424242';
+  let caught = null;
+  try {
+    parseBootstrapCliArgs([
+      '--institutional-id',
+      'ADM-001',
+      fakeSecret,
+    ]);
+  } catch (err) {
+    caught = err;
+  }
+  assert.ok(caught instanceof Error);
+  assert.equal(caught.message, 'Unexpected positional argument. Positional arguments are prohibited.');
+  assert.equal(caught.message.includes(fakeSecret), false);
 });
 
 await test('promptHiddenSecret masks/hides secret keystrokes, handles backspace & paste, and restores raw mode', async () => {
@@ -93,6 +114,26 @@ await test('promptHiddenSecret masks/hides secret keystrokes, handles backspace 
   const echoed = output.getText();
   assert.equal(echoed, 'Password: \n');
   assert.doesNotMatch(echoed, /Secret!Pass2026|SecrX|2026/);
+});
+
+await test('promptHiddenSecret handles Ctrl+C cancellation cleanly without echoing secret bytes and restores raw mode', async () => {
+  const { stream: input, rawCalls } = makeMockTtyInput();
+  const output = captureOutput();
+
+  const cancelPromise = promptHiddenSecret('One-time bootstrap token (hidden)', {
+    input,
+    output: output.stream,
+  });
+
+  input.write('PartialSecretValue999');
+  input.write('\u0003');
+
+  await assert.rejects(cancelPromise, /cancelled/i);
+  assert.deepEqual(rawCalls, [true, false]);
+
+  const echoed = output.getText();
+  assert.equal(echoed, 'One-time bootstrap token (hidden): \n');
+  assert.doesNotMatch(echoed, /PartialSecretValue999/);
 });
 
 await test('collectBootstrapInputs reads token and password via --token-stdin without echoing secrets', async () => {
