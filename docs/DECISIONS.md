@@ -105,6 +105,9 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 | `qrcode` / `@types/qrcode` | `1.5.4` / `1.5.6` | QR data-URL generation for TOTP MFA enrolment. |
 | `nodemailer` / `@types/nodemailer` | `10.6.6` / `8.0.2` | SMTP email delivery adapter targeting Mailpit in development. |
 | `cookie-parser` / `@types/cookie-parser` | `1.4.7` / `1.4.10` | HttpOnly cookie parsing middleware for NestJS Express sessions. |
+| `exceljs` | `4.4.0` | Workbook `.xlsx` cell/sheet reading and M3 error-workbook Excel generation (`AGENTS.md`). |
+| `jszip` | `3.10.2` | Pre-parse OOXML ZIP archive-bomb, `vbaProject.bin` macro, and external-link inspection before ExcelJS opens workbooks (`M3`). |
+| `@types/multer` | `2.3.0` | TypeScript definitions for Express multipart file upload middleware in `apps/api` (`M3`). |
 
 ---
 
