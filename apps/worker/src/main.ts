@@ -10,6 +10,7 @@ import {
   checkWorkerDatabase,
   checkWorkerRedis,
 } from './health.js';
+import { startM3ImportWorkers } from './imports/m3-worker.js';
 
 function loadWorkspaceEnv(): void {
   const candidates = [
@@ -33,6 +34,7 @@ async function bootstrap(): Promise<void> {
   const db = createDbClient();
 
   let bullWorker: Worker | null = null;
+  let m3WorkerCleanup: (() => Promise<void>) | null = null;
   const redisProbe = await checkWorkerRedis(redisUrl);
   if (redisProbe.status === 'up') {
     const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
@@ -46,7 +48,9 @@ async function bootstrap(): Promise<void> {
       },
       { connection },
     );
-    console.log('[worker] BullMQ worker connected to Redis/Memurai.');
+    const m3Handle = await startM3ImportWorkers(db.prisma, redisUrl);
+    m3WorkerCleanup = m3Handle.close;
+    console.log('[worker] BullMQ workers (health + M3 imports) connected to Redis/Memurai.');
   } else {
     console.warn(`[worker] Starting in degraded mode: ${redisProbe.detail}`);
   }
@@ -74,6 +78,9 @@ async function bootstrap(): Promise<void> {
   });
 
   const shutdown = async () => {
+    if (m3WorkerCleanup) {
+      await m3WorkerCleanup();
+    }
     if (bullWorker) {
       await bullWorker.close();
     }
