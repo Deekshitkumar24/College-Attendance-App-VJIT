@@ -91,6 +91,26 @@ const M2_TRIGGER_FUNCS = [
   'trg_validate_delegate_grant',
 ];
 
+const M3_TABLES = [
+  'import_mappings',
+  'import_jobs',
+  'import_rows',
+  'import_commit_key_history',
+];
+
+const M3_CALLABLE_FUNCS = [
+  'app_import_caller_can_access_job',
+  'app_import_create_or_dedup_upload',
+  'app_import_record_scan_outcome',
+  'app_import_request_manual_rescan',
+  'app_import_finalize_validation',
+  'app_import_claim_commit_key',
+  'app_import_commit_batch',
+  'app_import_mark_invites_provisioned',
+  'app_import_rollback_job',
+  'app_import_janitor_step',
+];
+
 describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02) & Status Versioning (AT-M2-S01..S04)', () => {
   let h: Awaited<ReturnType<typeof createM2TestHarness>>;
 
@@ -178,7 +198,7 @@ describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02)
       has_btree_gist: true,
     });
 
-    // 3. Verify 30 application tables in public (+ 1 _prisma_migrations = 31 physical tables)
+    // 3. Verify 34 application tables in public (30 pre-M3 + 4 M3; + 1 _prisma_migrations = 35 physical tables)
     const physicalTables = await h.adminPool.query<{ relname: string; owner: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
       `SELECT c.relname, r.rolname AS owner, c.relrowsecurity, c.relforcerowsecurity
        FROM pg_catalog.pg_class c
@@ -190,7 +210,7 @@ describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02)
     const allNames = physicalTables.rows.map((r) => r.relname);
     expect(allNames).toContain('_prisma_migrations');
     const appTables = physicalTables.rows.filter((r) => r.relname !== '_prisma_migrations');
-    expect(appTables).toHaveLength(30);
+    expect(appTables).toHaveLength(34);
 
     for (const row of appTables) {
       expect(row.owner).not.toBe('attendpro_app');
@@ -201,9 +221,9 @@ describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02)
       }
     }
 
-    // 4. Verify zero effective PUBLIC privileges across all 11 M1 + 18 M2 scoped tables,
-    //    and zero DELETE/TRUNCATE/TRIGGER/REFERENCES for attendpro_app across all 18 M2 tables
-    const scopedTables = [...M1_TABLES, ...M2_TABLES];
+    // 4. Verify zero effective PUBLIC privileges across all 11 M1 + 18 M2 + 4 M3 scoped tables,
+    //    and zero DELETE/TRUNCATE/TRIGGER/REFERENCES for attendpro_app across all 18 M2 + 4 M3 tables
+    const scopedTables = [...M1_TABLES, ...M2_TABLES, ...M3_TABLES];
     for (const tbl of scopedTables) {
       const eff = await h.adminPool.query<{
         pub_any: boolean;
@@ -227,11 +247,11 @@ describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02)
         [tbl],
       );
       expect(eff.rows[0]!.pub_any, `PUBLIC leak on ${tbl}`).toBe(false);
-      if (M2_TABLES.includes(tbl)) {
-        expect(eff.rows[0]!.app_del, `M2 DELETE leak on ${tbl}`).toBe(false);
-        expect(eff.rows[0]!.app_trunc, `M2 TRUNCATE leak on ${tbl}`).toBe(false);
-        expect(eff.rows[0]!.app_trig, `M2 TRIGGER leak on ${tbl}`).toBe(false);
-        expect(eff.rows[0]!.app_ref, `M2 REFERENCES leak on ${tbl}`).toBe(false);
+      if (M2_TABLES.includes(tbl) || M3_TABLES.includes(tbl)) {
+        expect(eff.rows[0]!.app_del, `M2/M3 DELETE leak on ${tbl}`).toBe(false);
+        expect(eff.rows[0]!.app_trunc, `M2/M3 TRUNCATE leak on ${tbl}`).toBe(false);
+        expect(eff.rows[0]!.app_trig, `M2/M3 TRIGGER leak on ${tbl}`).toBe(false);
+        expect(eff.rows[0]!.app_ref, `M2/M3 REFERENCES leak on ${tbl}`).toBe(false);
       }
     }
 
@@ -285,13 +305,16 @@ describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02)
       'user_id',
     ]);
 
+    const parentAppCols = await colCheck('attendpro_app', 'student_parent_contacts');
+    expect(parentAppCols.every((c) => c.can_sel && c.can_ins && c.can_upd)).toBe(true);
+
     const parentDefinerCols = await colCheck('attendpro_rls_definer', 'student_parent_contacts');
-    expect(parentDefinerCols.every((c) => !c.can_sel && c.can_ins && !c.can_upd)).toBe(true);
+    expect(parentDefinerCols.every((c) => c.can_sel && c.can_ins && c.can_upd)).toBe(true);
 
     const holidayDefinerCols = await colCheck('attendpro_rls_definer', 'holidays');
     expect(holidayDefinerCols.every((c) => !c.can_sel && !c.can_ins && !c.can_upd)).toBe(true);
 
-    // 5. Verify 41 SECURITY DEFINER + 1 M1 SECURITY INVOKER routines
+    // 5. Verify 51 SECURITY DEFINER (15 M1 + 26 M2 + 10 M3) + 1 M1 SECURITY INVOKER routines = 52 total
     const procs = await h.adminPool.query<{
       proname: string;
       owner: string;
@@ -319,7 +342,7 @@ describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02)
        ORDER BY p.proname`,
     );
 
-    expect(procs.rows).toHaveLength(42);
+    expect(procs.rows).toHaveLength(52);
     for (const fn of procs.rows) {
       expect(fn.pub_exec, `PUBLIC EXECUTE leak on ${fn.proname}`).toBe(false);
       expect(fn.proconfig).toContain('search_path=pg_catalog, public, pg_temp');
@@ -330,7 +353,7 @@ describe('M2 AT-M2-SEC Effective Privilege Audit, Institution Init (AT-M2-01/02)
         expect(fn.owner).toBe('attendpro_rls_definer');
         expect(fn.prosecdef).toBe(true);
         expect(fn.app_exec).toBe(false);
-      } else if ([...M1_DEFINER_FUNCS, ...M2_CALLABLE_FUNCS].includes(fn.proname)) {
+      } else if ([...M1_DEFINER_FUNCS, ...M2_CALLABLE_FUNCS, ...M3_CALLABLE_FUNCS].includes(fn.proname)) {
         expect(fn.owner).toBe('attendpro_rls_definer');
         expect(fn.prosecdef).toBe(true);
         expect(fn.app_exec).toBe(true);
