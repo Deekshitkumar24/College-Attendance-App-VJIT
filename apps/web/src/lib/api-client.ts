@@ -119,3 +119,44 @@ export async function apiRequest<T>(
   }
   return (await res.text()) as T;
 }
+
+export async function apiUploadForm<T>(path: string, formData: FormData): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ApiError(0, 'OFFLINE', 'You appear to be offline. Reconnect and retry.');
+  }
+
+  const headers: Record<string, string> = {};
+  const csrf = await ensureCsrfToken();
+  if (csrf) {
+    headers['X-CSRF-Token'] = csrf;
+  }
+
+  const res = await fetch(`${API_BASE}/api/v1${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: formData,
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = (await res.json()) as Record<string, unknown>;
+    } catch {
+      // ignore non-json body
+    }
+    throw new ApiError(
+      res.status,
+      typeof payload['code'] === 'string' ? payload['code'] : 'UPLOAD_FAILED',
+      typeof payload['message'] === 'string'
+        ? payload['message']
+        : `Upload failed with status ${res.status}.`,
+      typeof payload['details'] === 'object' && payload['details'] !== null
+        ? (payload['details'] as Record<string, unknown>)
+        : undefined,
+    );
+  }
+
+  return (await res.json()) as T;
+}
