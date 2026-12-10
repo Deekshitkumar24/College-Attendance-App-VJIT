@@ -9,6 +9,9 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
+    "@attendpro/db#typecheck": {
+      "dependsOn": ["@attendpro/db#build"]
+    },
     "test": {
       "dependsOn": ["^build"],
       "outputs": []
