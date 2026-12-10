@@ -15,7 +15,7 @@ Live feature status matrix for **AttendPro MVP (Release 1)**.
 | **M0** | Bootstrap, Native Local Stack, CI & Real-Data Guards | 5% | `DONE` (`G0` Approved) | 5.0% | `G0` (APPROVED) |
 | **M1** | Accounts, Login Portal, Roles, Security, RLS, Audit | 10% | `DONE` (`SIGNOFF-M1` Approved, PR #1 merged) | 10.0% | `PLAN-M1` (APPROVED) / `SIGNOFF-M1` (APPROVED) |
 | **M2** | Institution Structure & Student Transfers | 8% | `DONE` (`SIGNOFF-M2` Approved at `6469eee`) | 8.0% | `PLAN-M2` (APPROVED) / `SIGNOFF-M2` (APPROVED; push/CI pending) |
-| **M3** | Excel & CSV Import Centre | 12% | `TODO` | 0.0% | `PLAN-M3` / `SIGNOFF-M3` |
+| **M3** | Excel & CSV Import Centre | 12% | `TODO` | 0.0% | `PLAN-M3` (APPROVED) / `SIGNOFF-M3` |
 | **M4** | Timetable & Session Generation | 10% | `TODO` | 0.0% | `PLAN-M4` / `SIGNOFF-M4` |
 | **M5** | Attendance Register, Submission, Receipts, Offline Drafts | 12% | `TODO` (plan blocked on `Q-05`) | 0.0% | `PLAN-M5` / `SIGNOFF-M5` |
 | **M6** | Corrections, Leave, On Duty & Period Transitions | 8% | `TODO` | 0.0% | `PLAN-M6` / `SIGNOFF-M6` |

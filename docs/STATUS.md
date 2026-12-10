@@ -42,3 +42,14 @@ Last updated: 2026-12-11
 - **Unconfirmed Decisions:** `Q-01`–`Q-17` (`OPEN`), `D-01`–`D-31` except `D-07` (`DEFAULT, not yet confirmed`), `G-01`–`G-10` (`DEFAULT, not yet confirmed`), `M2-DEC-01`–`M2-DEC-09` (`PROPOSED, NOT YET CONFIRMED`), `ADR-002`, `ADR-004`, `ADR-005` (`DEFAULT, not yet confirmed`), rate limits & `attendpro_rls_definer` (`PROPOSED, NOT YET CONFIRMED`).
 - **Original ZIP comparison:** Pending — zero `.zip` files present in `E:\collegeattendance\`.
 - **SMS / WhatsApp / Production Email:** Untested in development (`G-06` uses Mailpit/email only); real provider integrations await `Q-10` credentials.
+
+
+---
+
+## PLAN-M3 Planning Closure (`PLAN-M3 APPROVED` — 11 December 2026)
+- **Planning Approval:** Owner explicitly approved the reconciled `PLAN-M3` specification (`docs/M3_PLAN.md`, `docs/M3_SCHEMA_DESIGN.md`) for planning and documentation closure only.
+- **Implementation Boundary Preserved:** Branch `m3-import` has **not** been created, zero M3 code/migrations/tests/scripts/configs exist, M0/M1/M2 code and migrations are untouched, local branch `m2-structure` remains at `34bfb27`, and `M3-DEC-01`–`M3-DEC-11`, `Q-07`, `Q-15`, `D-15`, and all existing `OPEN`/`DEFAULT`/`PROPOSED` items remain unconfirmed.
+- **Remaining Technical Verification Obligations Before `SIGNOFF-M3`:**
+  1. Complete M2/M3 cross-milestone lock-order audit (inspect M2 triggers `#28`–`#41`, `StudentsService` lines `1–249`, `DepartmentsService`, and `AcademicsService` + execute concurrent PG16 M2/M3 integration tests).
+  2. Resolve `Q-07` production malware scanner selection (fail-closed production enforcement stays mandatory).
+  3. Execute full Vitest, Supertest PG16 (`AT-M3-01`–`AT-M3-21`), LibreOffice 20,000-row `.xls` performance benchmarks, Playwright + axe WCAG 2.2 AA, `GUARD-01`–`03`, lint, typecheck, and build only after separate explicit authorization to create `m3-import` and begin M3 implementation.
