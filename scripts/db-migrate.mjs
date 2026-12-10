@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { Client } from 'pg';
+import { applyPostMigrationHardening } from './lib/apply-db-hardening.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -81,27 +82,7 @@ async function grantAppPrivileges(targetAdminUrl, appUser, dbName) {
   const dbClient = new Client({ connectionString: targetAdminUrl, connectionTimeoutMillis: 5000 });
   await dbClient.connect();
   try {
-    await dbClient.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
-    await dbClient.query(`REVOKE TEMP ON DATABASE "${dbName}" FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
-    await dbClient.query(`GRANT USAGE ON SCHEMA public TO "${appUser}"`);
-    await dbClient.query(
-      `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${appUser}"`,
-    );
-    await dbClient.query(
-      `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${appUser}"`,
-    );
-    await dbClient.query(
-      `DO $$ BEGIN IF to_regclass('public.admin_bootstrap_challenges') IS NOT NULL THEN REVOKE ALL ON public.admin_bootstrap_challenges FROM PUBLIC, "${appUser}"; END IF; END $$;`,
-    );
-    await dbClient.query(
-      `DO $$ BEGIN IF to_regclass('public.audit_events') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_events FROM PUBLIC, "${appUser}", "attendpro_rls_definer"; END IF; END $$;`,
-    );
-    await dbClient.query(
-      `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO "${appUser}"`,
-    );
-    await dbClient.query(
-      `DO $$ BEGIN IF to_regprocedure('public.prevent_audit_event_mutation()') IS NOT NULL THEN REVOKE EXECUTE ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC, "${appUser}"; END IF; END $$;`,
-    );
+    await applyPostMigrationHardening(dbClient, { appUser, dbName });
     console.log(`[db:migrate] Applied hardened privileges for "${appUser}" and "attendpro_rls_definer".`);
   } finally {
     await dbClient.end();

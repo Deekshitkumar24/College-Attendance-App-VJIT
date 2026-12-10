@@ -264,3 +264,332 @@ model AdminBootstrapChallenge {
   @@index([consumedAt, expiresAt])
   @@map("admin_bootstrap_challenges")
 }
+
+// ---------------------------------------------------------------------------
+// M2: Institution Structure & Student Transfers (18 Tables)
+// ---------------------------------------------------------------------------
+
+model InstitutionProfile {
+  singletonKey     Boolean  @id @default(true) @map("singleton_key")
+  institutionName  String   @map("institution_name")
+  shortName        String?  @map("short_name")
+  letterheadHeader String?  @map("letterhead_header")
+  letterheadFooter String?  @map("letterhead_footer")
+  logoStorageKey   String?  @map("logo_storage_key")
+  timezone         String?
+  workingDays      String[] @default(["MON", "TUE", "WED", "THU", "FRI", "SAT"]) @map("working_days")
+  periodsPerDay    Int      @default(8) @map("periods_per_day") @db.SmallInt
+  updatedById      String   @map("updated_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("institution_profiles")
+}
+
+model AttendanceStatusDefinition {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code           String
+  versionNo      Int       @map("version_no")
+  label          String
+  countsAs       String    @map("counts_as")
+  weight         Decimal?  @db.Decimal(3, 2)
+  isSystemLocked Boolean   @default(false) @map("is_system_locked")
+  effectiveFrom  DateTime  @map("effective_from") @db.Date
+  effectiveTo    DateTime? @map("effective_to") @db.Date
+  createdById    String    @map("created_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@unique([code, versionNo], map: "uq_status_code_version")
+  @@index([code, effectiveFrom, effectiveTo], map: "idx_status_code_dates")
+  @@map("attendance_status_definitions")
+}
+
+model Department {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String
+  name        String
+  archivedAt  DateTime? @map("archived_at")
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  hodPointer   DepartmentHodPointer?
+  hodHistories DepartmentHodHistory[]
+  delegates    DepartmentDelegate[]
+  programmes   Programme[]
+  sections     Section[]
+  subjects     Subject[]
+  holidays     Holiday[]
+
+  @@index([archivedAt], map: "idx_departments_archived")
+  @@map("departments")
+}
+
+model DepartmentHodPointer {
+  departmentId     String    @id @map("department_id") @db.Uuid
+  status           String
+  userId           String?   @map("user_id") @db.Uuid
+  roleAssignmentId String?   @map("role_assignment_id") @db.Uuid
+  assignedAt       DateTime? @map("assigned_at")
+  validFrom        DateTime? @map("valid_from") @db.Date
+  validTo          DateTime? @map("valid_to") @db.Date
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  department Department @relation(fields: [departmentId], references: [id])
+
+  @@map("department_hod_pointers")
+}
+
+model DepartmentHodHistory {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  departmentId     String    @map("department_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  roleAssignmentId String    @map("role_assignment_id") @db.Uuid
+  eventType        String    @map("event_type")
+  effectiveFrom    DateTime  @map("effective_from") @db.Date
+  effectiveTo      DateTime? @map("effective_to") @db.Date
+  reason           String
+  actorId          String    @map("actor_id") @db.Uuid
+  occurredAt       DateTime  @default(now()) @map("occurred_at")
+
+  department Department @relation(fields: [departmentId], references: [id])
+
+  @@index([departmentId, occurredAt(sort: Desc)], map: "idx_hod_history_dept_time")
+  @@map("department_hod_histories")
+}
+
+model DepartmentDelegate {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  departmentId       String    @map("department_id") @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  grantedByHodUserId String    @map("granted_by_hod_user_id") @db.Uuid
+  capabilities       String[]
+  validFrom          DateTime  @map("valid_from") @db.Date
+  validTo            DateTime  @map("valid_to") @db.Date
+  reason             String
+  revokedAt          DateTime? @map("revoked_at")
+  revokedById        String?   @map("revoked_by_id") @db.Uuid
+  revokeReason       String?   @map("revoke_reason")
+  expiryLoggedAt     DateTime? @map("expiry_logged_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  department Department @relation(fields: [departmentId], references: [id])
+
+  @@map("department_delegates")
+}
+
+model Programme {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  departmentId      String    @map("department_id") @db.Uuid
+  code              String
+  name              String
+  durationSemesters Int       @default(8) @map("duration_semesters") @db.SmallInt
+  archivedAt        DateTime? @map("archived_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  department Department @relation(fields: [departmentId], references: [id])
+  sections   Section[]
+  subjects   Subject[]
+
+  @@unique([id, departmentId], map: "uq_programmes_id_dept")
+  @@map("programmes")
+}
+
+model AcademicYear {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code       String
+  name       String
+  startDate  DateTime  @map("start_date") @db.Date
+  endDate    DateTime  @map("end_date") @db.Date
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  semesters Semester[]
+
+  @@map("academic_years")
+}
+
+model Semester {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  code           String
+  name           String
+  semesterNumber Int       @map("semester_number") @db.SmallInt
+  startDate      DateTime  @map("start_date") @db.Date
+  endDate        DateTime  @map("end_date") @db.Date
+  archivedAt     DateTime? @map("archived_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+  sections     Section[]
+
+  @@unique([id, academicYearId], map: "uq_semesters_id_year")
+  @@map("semesters")
+}
+
+model Section {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  departmentId      String    @map("department_id") @db.Uuid
+  programmeId       String    @map("programme_id") @db.Uuid
+  academicYearId    String    @map("academic_year_id") @db.Uuid
+  semesterId        String    @map("semester_id") @db.Uuid
+  code              String
+  name              String
+  primaryInchargeId String?   @map("primary_incharge_id") @db.Uuid
+  coInchargeId      String?   @map("co_incharge_id") @db.Uuid
+  archivedAt        DateTime? @map("archived_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  department     Department             @relation(fields: [departmentId], references: [id])
+  programme      Programme              @relation(fields: [programmeId, departmentId], references: [id, departmentId])
+  semester       Semester               @relation(fields: [semesterId, academicYearId], references: [id, academicYearId])
+  subgroupConfig SectionSubgroupConfig?
+  offerings      SubjectOffering[]
+  enrolments     StudentEnrolment[]
+
+  @@index([departmentId, semesterId], map: "idx_sections_dept_sem")
+  @@map("sections")
+}
+
+model SectionSubgroupConfig {
+  sectionId        String   @id @map("section_id") @db.Uuid
+  mode             String
+  batchAStart      String?  @map("batch_a_start")
+  batchAEnd        String?  @map("batch_a_end")
+  batchBStart      String?  @map("batch_b_start")
+  batchBEnd        String?  @map("batch_b_end")
+  importColumnName String?  @map("import_column_name")
+  batchAValue      String?  @map("batch_a_value")
+  batchBValue      String?  @map("batch_b_value")
+  updatedById      String   @map("updated_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  section Section @relation(fields: [sectionId], references: [id])
+
+  @@map("section_subgroup_configs")
+}
+
+model Subject {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  departmentId String    @map("department_id") @db.Uuid
+  programmeId  String?   @map("programme_id") @db.Uuid
+  code         String
+  name         String
+  subjectType  String    @default("THEORY") @map("subject_type")
+  archivedAt   DateTime? @map("archived_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  department Department        @relation(fields: [departmentId], references: [id])
+  programme  Programme?        @relation(fields: [programmeId], references: [id])
+  offerings  SubjectOffering[]
+
+  @@map("subjects")
+}
+
+model SubjectOffering {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sectionId    String    @map("section_id") @db.Uuid
+  subjectId    String    @map("subject_id") @db.Uuid
+  subgroupCode String    @default("ALL") @map("subgroup_code")
+  archivedAt   DateTime? @map("archived_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  section     Section             @relation(fields: [sectionId], references: [id])
+  subject     Subject             @relation(fields: [subjectId], references: [id])
+  allocations FacultyAllocation[]
+
+  @@map("subject_offerings")
+}
+
+model FacultyAllocation {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subjectOfferingId String    @map("subject_offering_id") @db.Uuid
+  facultyUserId     String    @map("faculty_user_id") @db.Uuid
+  isPrimary         Boolean   @default(true) @map("is_primary")
+  validFrom         DateTime  @map("valid_from") @db.Date
+  validTo           DateTime  @map("valid_to") @db.Date
+  revokedAt         DateTime? @map("revoked_at")
+  revokedById       String?   @map("revoked_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  subjectOffering SubjectOffering @relation(fields: [subjectOfferingId], references: [id])
+
+  @@map("faculty_allocations")
+}
+
+model Holiday {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scopeType    String    @map("scope_type")
+  departmentId String?   @map("department_id") @db.Uuid
+  title        String
+  reason       String
+  startDate    DateTime  @map("start_date") @db.Date
+  endDate      DateTime  @map("end_date") @db.Date
+  archivedAt   DateTime? @map("archived_at")
+  createdById  String    @map("created_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  department Department? @relation(fields: [departmentId], references: [id])
+
+  @@map("holidays")
+}
+
+model Student {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String?  @unique(map: "uq_students_user_id") @map("user_id") @db.Uuid
+  admissionNo String   @map("admission_no")
+  fullName    String   @map("full_name")
+  email       String?
+  phone       String?
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  enrolments          StudentEnrolment[] @relation("StudentEnrolmentsById")
+  enrolmentsUserLinks StudentEnrolment[] @relation("StudentEnrolmentsUserPair")
+  parentContact       StudentParentContact?
+
+  @@unique([id, userId], map: "uq_students_id_user_id")
+  @@map("students")
+}
+
+model StudentEnrolment {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId              String    @map("student_id") @db.Uuid
+  studentUserId          String?   @map("student_user_id") @db.Uuid
+  sectionId              String    @map("section_id") @db.Uuid
+  rollNoInSection        String    @map("roll_no_in_section")
+  effectiveFrom          DateTime  @map("effective_from") @db.Date
+  effectiveTo            DateTime? @map("effective_to") @db.Date
+  transferReason         String?   @map("transfer_reason")
+  transferIdempotencyKey String?   @map("transfer_idempotency_key")
+  createdById            String    @map("created_by_id") @db.Uuid
+  createdAt              DateTime  @default(now()) @map("created_at")
+
+  student         Student  @relation("StudentEnrolmentsById", fields: [studentId], references: [id])
+  studentUserPair Student? @relation("StudentEnrolmentsUserPair", fields: [studentId, studentUserId], references: [id, userId], map: "fk_enrolments_student_user")
+  section         Section  @relation(fields: [sectionId], references: [id])
+
+  @@index([sectionId, effectiveFrom, effectiveTo], map: "idx_enrolments_section_dates")
+  @@map("student_enrolments")
+}
+
+model StudentParentContact {
+  studentId   String   @id @map("student_id") @db.Uuid
+  parentName  String?  @map("parent_name")
+  parentPhone String?  @map("parent_phone")
+  updatedById String   @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [id])
+
+  @@map("student_parent_contacts")
+}

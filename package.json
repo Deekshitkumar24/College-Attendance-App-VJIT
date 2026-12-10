@@ -21,6 +21,7 @@
     "db:seed:dev": "node scripts/db-seed-dev.mjs",
     "admin:bootstrap:prepare": "node scripts/admin-bootstrap-prepare.mjs",
     "admin:bootstrap": "node scripts/admin-bootstrap.mjs",
+    "institution:init": "node scripts/institution-init.mjs",
     "mfa:rotate-keys": "node scripts/mfa-rotate-keys.mjs",
     "guard:mock": "node scripts/guard-mock-data.mjs",
     "guard:mock:test": "node scripts/guard-mock-data.test.mjs"
