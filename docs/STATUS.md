@@ -39,7 +39,7 @@ Last updated: 2026-12-10 (11:50 IST)
 | `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright`) | `0` | **PASSED** | `4/4` Playwright + `@axe-core/playwright` (`wcag22aa`) tests passed (`m1-auth-rbac.spec.ts` `3/3`, `smoke.spec.ts` `1/1`) against built API (`:3001`) and Web (`:3000`) with zero accessibility violations. |
 | `git ls-files .env` | `0` | **PASSED (empty)** | `.env` is untracked and gitignored. |
 | `git grep -n -E "postgres(ql)?://[^ ]*:[^ ]*@"` | `0` | **PASSED (safe)** | Matches only `.env.example` placeholders (`CHANGE_ME_LOCAL_ONLY`) and `.github/workflows/ci.yml` ephemeral runner URLs (`attendpro_ci_only`, `postgres`). |
-| GitHub Actions CI (`m1-accounts` PR) | Pending | **PENDING** | Will be recorded immediately after PR push & CI completion. |
+| **GitHub Actions CI (`m1-accounts` PR #1 head `8f46741`)** | — | **PASSED (`completed` / `success`)** | PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) · Run ID **`48540157297`** (https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/actions/runs/48540157297), branch `m1-accounts`, SHA `8f467412be114685da5b1aaf969653854810d58a` (both Ubuntu Native Services E2E/int and Windows PowerShell jobs `success`). |
 
 ## Known issues (S1 to S4)
 - **KI-001 (S4 Low):** `eslint-config-next@16.5.1` peer warning (`eslint@^9` vs `eslint@10.16.0`); safe under root flat config.
