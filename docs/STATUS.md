@@ -1,9 +1,9 @@
 # STATUS.md
 
-Milestone: **M3 IMPLEMENTED (`SIGNOFF-M3` Pending Review — +12.0% MVP upon signoff; `23.0%` Closed: M0 `G0` + M1 `SIGNOFF-M1` + M2 `SIGNOFF-M2`)** · Local branch: `m3-import` (from `m2-structure` at `34bfb27`)
+Milestone: **M3 SIGNED OFF (`SIGNOFF-M3` Approved at `0ba4bd3` — 35.0% MVP [`5.0%` M0 + `10.0%` M1 + `8.0%` M2 + `12.0%` M3])** · **Closed: M0 (`G0`), M1 (`SIGNOFF-M1`), M2 (`SIGNOFF-M2`) & M3 (`SIGNOFF-M3`)** · Local branch: `m3-import` (from `m2-structure` at `34bfb27`)
 Last updated: 2026-12-11
 
-## Done in M3 (`m3-import` — Pending `SIGNOFF-M3`)
+## Done (M3 Signed Off at commit `0ba4bd3`; Push/PR, Merge & M4 Pending Separate Authorization)
 - **M3 Pure Domain & Shared (`packages/shared/`, `packages/domain/`):**
   - Added strict `.strict()` import schemas & limits in `packages/shared/src/schemas/imports.ts` (`IMPORT_LIMITS`: 10 MB / 20k rows / 40 sheets / 100:1 compression ratio / `250` default batch size, 15-state `ImportJobStatusSchema`, `ImportScanStatusSchema`, deferred columns `parent_email`, `admission_year`, `subgroup_code` excluded per `M3-DEC-03`).
   - Added zero-I/O modules `packages/domain/src/imports/{formula,csv,normalize,mapping,validate,index}.ts` and `imports.test.ts` (`6` tests in `domain`'s `28/28` unit tests): RFC-4180 CSV parser with UTF-8/CP-1252 fallback, 30-row header scanner, Appendix C alias matcher with ambiguous `Roll No`/`Admission No` prompt guard, E.164 `+91`, Unicode spacing, leading-zero & case-preserving `admission_no`/`roll_no`, `DD/MM` vs `MM/DD` date prompt, `=|+|-|@` formula neutralization (`'`), missing formula-cache warning flag, and `CREATE`/`UPDATE`/`NOOP`/`REJECTED` planning.
@@ -27,8 +27,14 @@ Last updated: 2026-12-11
 - `pnpm test`: exit `0` (**PASSED** — `domain` `28/28`, `shared` `7/7`, `db` `1/1`, `api` unit `8/8`, `worker` `3/3`, `web` unit `2/2`, `bootstrap-input.test.mjs` `8/8`, plus mock-guard checks).
 - `pnpm test:int` (disposable `attendpro_test` DB, all 4 migrations + hardening applied & dropped cleanly): exit `0` (**PASSED** — `8/8` suites, `25/25` tests covering M1 `01`–`02`, `health`, M2 `03`–`05`, and M3 `06`–`07` exercising `AT-M3-01`–`AT-M3-21` incl. injected `ControllableTestXlsConverter` & `ControllableTestScanner`, live `MpCmdRun.exe` Windows Defender CSV probe when binary present, PG16 two-connection `Order A`/`Order B` row-lock barriers `LNK01`–`LNK04`, janitor `RET01`, and `S8` cross-job/M2-transfer deadlock barriers).
 - `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright`, all 4 migrations applied to dev DB): exit `0` (**PASSED** — `8/8` Chromium + `@axe-core/playwright` `wcag22aa` tests with 0 violations: `m1-auth-rbac` 3/3, `m2-structure` 2/2, `m3-import` 2/2, `smoke` 1/1).
-- Remote CI (`GitHub Actions`): **NOT VERIFIED** — branch `m3-import` remains local only pending explicit owner authorization to push.
-- Deferred / Host Conditions: (1) `Q-07` production malware scanner remains `OPEN` (runtime fails closed when unconfigured); (2) `soffice.exe` (`XLS_CONVERTER_PATH`) is not installed on host (`501 XLS_CONVERTER_UNAVAILABLE` verified; 20k-row LibreOffice `.xls` benchmark deferred until binary installed); (3) optional columns `parent_email`, `admission_year`, `subgroup_code` and faculty/subject imports remain deferred per `M3-DEC-03`; (4) `apps/web/next-env.d.ts` clean (`0` working-tree delta); `docs/company.pdf` untouched & untracked; `m2-structure` untouched at `34bfb27`.
+- **`SIGNOFF-M3`:** **SIGNED OFF** (`11 December 2026`) at verified M3 commit `0ba4bd3` on local branch `m3-import`, with the following explicitly documented owner qualifications:
+  1. `Q-07` remains `OPEN`; no production malware-scanning engine has been selected (unconfigured runtimes fail closed).
+  2. Real host-based LibreOffice `.xls` conversion and performance verification remain pending installation of LibreOffice (`XLS_CONVERTER_PATH` absent -> `501 XLS_CONVERTER_UNAVAILABLE`).
+  3. Remote GitHub Actions CI remains unverified because `m3-import` has not been pushed.
+  4. Original ZIP comparison remains pending (`0` `.zip` files in `E:\collegeattendance\`).
+  5. All `OPEN`, `DEFAULT`, and `PROPOSED` decisions (`Q-01`–`Q-17`, `D-01`–`D-31` except `D-07`, `G-01`–`G-10`, `ADR-002`/`004`/`005`, M1 rate limits/`attendpro_rls_definer`, `M2-DEC-01`–`09`, `M3-DEC-01`–`11`) retain their existing unconfirmed statuses.
+- **Not Authorized Yet:** Git push, PR creation, merge to `main`/`m2-structure`, and M4–M9 (`65.0%` remaining) planning or implementation await separate explicit owner authorization.
+- **Deferred / Host Conditions (Inherited):** Optional columns `parent_email`, `admission_year`, `subgroup_code`, faculty/subject imports (`M3-DEC-03`), and institution logo uploads (`Q-15` -> `501`) remain deferred; `apps/web/next-env.d.ts` clean (`0` working-tree delta); `docs/company.pdf` untouched & untracked; `m2-structure` untouched at `34bfb27`.
 
 ---
 
