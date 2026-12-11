@@ -15,12 +15,30 @@ import { RateLimitService } from './redis/rate-limit.service.js';
 import { CryptoService } from './security/crypto.service.js';
 import { LocalStorageAdapter } from './storage/local-storage.adapter.js';
 import { STORAGE_PORT } from './storage/storage.port.js';
+import { AcademicsController } from './structure/academics.controller.js';
+import { AcademicsService } from './structure/academics.service.js';
+import { DelegateAccessService } from './structure/delegate-access.service.js';
+import { DepartmentsController } from './structure/departments.controller.js';
+import { DepartmentsService } from './structure/departments.service.js';
+import { InstitutionController } from './structure/institution.controller.js';
+import { InstitutionService } from './structure/institution.service.js';
+import { StudentsController } from './structure/students.controller.js';
+import { StudentsService } from './structure/students.service.js';
 import { UsersController } from './users/users.controller.js';
 import { UsersService } from './users/users.service.js';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [HealthController, AuthController, UsersController, AuditController],
+  controllers: [
+    HealthController,
+    AuthController,
+    UsersController,
+    AuditController,
+    InstitutionController,
+    DepartmentsController,
+    AcademicsController,
+    StudentsController,
+  ],
   providers: [
     HealthService,
     CryptoService,
@@ -29,6 +47,11 @@ import { UsersService } from './users/users.service.js';
     AuditService,
     AuthService,
     UsersService,
+    DelegateAccessService,
+    InstitutionService,
+    DepartmentsService,
+    AcademicsService,
+    StudentsService,
     {
       provide: STORAGE_PORT,
       useFactory: () => new LocalStorageAdapter(),

@@ -1,12 +1,16 @@
-import { RoleWorkspacePlaceholder } from '../../components/role-workspace-placeholder';
+'use client';
+
+import { AppShell } from '../../components/app-shell';
+import { InstitutionStructurePanel } from '../../components/institution-structure-panel';
 
 export default function InchargeHomePage() {
   return (
-    <RoleWorkspacePlaceholder
+    <AppShell
       title="Faculty In-Charge Workspace"
-      subtitle="Section roster, subject allocations, and weekly timetable setup."
+      subtitle="Section subgroups, subject offerings, faculty allocations, and assigned section student profiles."
       allowedRoles={['INCHARGE']}
-      milestoneNote="M1 authentication and role boundaries are active. Section rosters, Excel/CSV import (M3), and weekly timetable workflows (M4) follow in upcoming milestones."
-    />
+    >
+      {(auth) => <InstitutionStructurePanel auth={auth} />}
+    </AppShell>
   );
 }

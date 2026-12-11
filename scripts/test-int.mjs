@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { Client } from 'pg';
+import { applyPostMigrationHardening } from './lib/apply-db-hardening.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -107,27 +108,7 @@ async function main() {
     });
     await testAdminClient.connect();
     try {
-      await testAdminClient.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
-      await testAdminClient.query(`REVOKE TEMP ON DATABASE "${testDbName}" FROM PUBLIC, "${appUser}", "attendpro_rls_definer"`);
-      await testAdminClient.query(`GRANT USAGE ON SCHEMA public TO "${appUser}"`);
-      await testAdminClient.query(
-        `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${appUser}"`,
-      );
-      await testAdminClient.query(
-        `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${appUser}"`,
-      );
-      await testAdminClient.query(
-        `DO $$ BEGIN IF to_regclass('public.admin_bootstrap_challenges') IS NOT NULL THEN REVOKE ALL ON public.admin_bootstrap_challenges FROM PUBLIC, "${appUser}"; END IF; END $$;`,
-      );
-      await testAdminClient.query(
-        `DO $$ BEGIN IF to_regclass('public.audit_events') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_events FROM PUBLIC, "${appUser}", "attendpro_rls_definer"; END IF; END $$;`,
-      );
-      await testAdminClient.query(
-        `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO "${appUser}"`,
-      );
-      await testAdminClient.query(
-        `DO $$ BEGIN IF to_regprocedure('public.prevent_audit_event_mutation()') IS NOT NULL THEN REVOKE EXECUTE ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC, "${appUser}"; END IF; END $$;`,
-      );
+      await applyPostMigrationHardening(testAdminClient, { appUser, dbName: testDbName });
     } finally {
       await testAdminClient.end();
     }

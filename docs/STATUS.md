@@ -1,52 +1,44 @@
 # STATUS.md
 
-Milestone: **M0 & M1 Closed (`G0` + `SIGNOFF-M1` Approved — 15.0% MVP)** · **Next Gate: `PLAN-M2` (M2 Planning Only)**
-Last updated: 2026-12-10 (19:00 IST)
+Milestone: **M2 SIGNED OFF (`SIGNOFF-M2` Approved at `6469eee` — 23.0% MVP [`5.0%` M0 + `10.0%` M1 + `8.0%` M2])** · **Closed: M0 (`G0`), M1 (`SIGNOFF-M1`) & M2 (`SIGNOFF-M2`)**
+Last updated: 2026-12-11
 
-## Done (M0 + M1 Merged to `main`)
-- **M0 (Closed, 5.0%):** Monorepo, native PostgreSQL 16 + Memurai Developer + Mailpit + `.local-storage/`, `GET /api/v1/health`, `GUARD-01`/`GUARD-02`/`GUARD-03`, and green GitHub Actions CI on `main`.
-- **M1 (Closed, 10.0% — `SIGNOFF-M1` Approved, PR #1 merged at `4b2021adccf0620334f396dca5b55d138078e32d`):**
-- **M1 Schema, Migration & Privilege Hardening (`docs/M1_SCHEMA_DESIGN.md`, `packages/db/`):**
-  - Added 11 M1 tables (`users`, `role_assignments`, `auth_sessions`, `activation_tokens`, `password_reset_tokens`, `otp_challenges`, `mfa_recovery_codes`, `guardian_student_links`, `guardian_consents`, `audit_events`, `admin_bootstrap_challenges`) with `ENABLE` + `FORCE ROW LEVEL SECURITY`.
-  - Created `NOLOGIN` function-owner role `attendpro_rls_definer` (`BYPASSRLS`, `PROPOSED, NOT YET CONFIRMED`), kept `attendpro_app` strictly `NOBYPASSRLS`, revoked `CREATE` on `public` and `TEMP` on DB, revoked `UPDATE`/`DELETE`/`TRUNCATE` on `audit_events` + immutable trigger, and locked down `admin_bootstrap_challenges`.
-  - Configured PostgreSQL `options: '-c timezone=UTC'` in `createDbClient()` (`packages/db/src/client.ts`) preventing local OS timezone shifts on session expiry timestamps.
-- **Bootstrap & Security CLIs (`scripts/`):**
-  - `npm run admin:bootstrap:prepare` (creates 256-bit CSPRNG one-time bootstrap challenge via `DATABASE_ADMIN_URL`).
-  - `npm run admin:bootstrap` (connects as `attendpro_app`; calls non-rolling-back `auth_create_initial_main_admin` so failed attempts + `admin.bootstrap_rejected` audits persist and lock at 5 failures; refuses `--token` / `--password` CLI arguments; collects secrets via hidden TTY terminal input or non-interactive `--token-stdin` without echoing or logging; sets TOTP MFA + 10 recovery codes once and refuses re-execution).
-  - Reconciled `15` `SECURITY DEFINER` function inventory across `packages/db/prisma/migrations/20261210000000_m1_identity_rbac_audit/migration.sql` (§5.1–§5.15 + 15 `GRANT EXECUTE` statements) and `docs/M1_SCHEMA_DESIGN.md` §3.
-  - `npm run mfa:rotate-keys` (re-encrypts versioned AES-256-GCM `<ver>:<iv>:<tag>:<ct>` TOTP secrets across key rotations).
-- **Domain & Shared (`packages/domain/`, `packages/shared/`):**
-  - Declarative `SRS §5.5` central permission matrix (`ALL_CAPABILITIES` x `ALL_ROLES`), `AUTH_POLICY`, breached/length password validator, lockout evaluator, temporary role `<=180d` check, Zod auth DTOs, and PII masking (`maskEmail`, `maskPhone`, `redactLogFields`).
-- **API Auth, RBAC, Rate Limits, Mailpit & Audit (`apps/api/src/`):**
-  - Global `AuthGuard` + `PermissionGuard`, `HttpOnly` `SameSite=Lax` cookies (`attendpro_sid` + `attendpro_csrf`), double-submit CSRF & strict Origin middleware, Argon2id hashing, TOTP MFA (`otpauth` + `qrcode`) + 10 single-use recovery codes, 72h activation + resend prior-token invalidation (`AT-24`), 30m forgot/reset revoking all sessions (`G-01`), change password, Memurai Redis rate limits (`10/15m` account, `100/15m` IP — `PROPOSED, NOT YET CONFIRMED`) + 5-fail/15m lockout email (`AT-25`), student 6-digit email OTP (`G-06`, Mailpit-only in dev; SMS untested), multi-role header switcher with session rotation (`G-04`), instant suspension/deactivation revocation, cross-department `AT-09` isolation, and read-only `/audit-events` + formula-neutralized CSV export.
-- **Unified Portal & UI (`apps/web/src/`):**
-  - Single `/login` page (password + student 6-digit OTP tabs + inline MFA challenge/enrolment + recovery codes), `/activate/[token]`, `/forgot-password`, `/reset-password/[token]`, `/account/security`, `/admin`, `/hod`, `/audit`, and authenticated role placeholder pages (`/principal`, `/incharge`, `/faculty`, `/student`, `/exam`) with strict `"You do not have access to this page"` boundaries.
+## Done (M2 Signed Off at commit `6469eee`; Push/PR & M3 Pending Separate Authorization)
+- **M2 Domain & Shared (`packages/domain/`, `packages/shared/`):**
+  - Added pure zero-I/O modules `structure/identifiers.ts` (`normalizeIdentifierPreserveLeadingZeros`), `structure/statuses.ts` (`resolveStatusDefinitionForDate`, `validateStatusDefinitionInput`, `ATTENDED`-only `0.00..1.00` weights, `NOT_RECORDED` locked `BLOCKING`), `structure/delegates.ts` (closed 9-capability allowlist -> 4 coarse M1 permissions with dual ceiling on `manage_section_incharges`, inclusive `[validFrom, validTo]` <= `180` inclusive calendar days `validTo <= validFrom + 179`), and `structure/subgroups.ts` (`ROLL_RANGE` / `IMPORT_COLUMN` preserving leading zeros).
+  - Added strict `.strict()` DTOs in `packages/shared/src/schemas/structure.ts` rejecting deferred `logoStorageKey` (`Q-15`), `timezone` (`Q-09`), and immutable `admissionNo` updates.
+- **M2 Schema, Migration & Privilege Hardening (`packages/db/`, `scripts/`):**
+  - Added `18` M2 Prisma models and migration `20261211000000_m2_structure_transfers_rls` (`btree_gist` in `"extensions"` schema; `30` app tables / `31` physical tables incl. `_prisma_migrations`; `5` GiST exclusion constraints; `13` callable + `13` trigger-only `SECURITY DEFINER` routines `#16`–`#41` owned by `attendpro_rls_definer`; `ENABLE` + `FORCE ROW LEVEL SECURITY` on all `18` tables; zero `DELETE`/`TRUNCATE`/`TRIGGER`/`REFERENCES` for `attendpro_app`; column-exact grants on `attendance_status_definitions`, `department_delegates`, `students`, and write-only `student_parent_contacts` `INSERT` for `#28`).
+  - Zero modifications to M0 (`init_m0`) or M1 (`m1_identity_rbac_audit`, `Role` enum, `PERMISSION_MATRIX`, M1 grants/policies, `AuthGuard`).
+  - Added `scripts/lib/apply-db-hardening.mjs` (shared across `db:migrate` & `test:int`) and `scripts/institution-init.mjs` (`pnpm institution:init`).
+- **M2 API Modules (`apps/api/src/structure/`, `apps/api/src/auth/`):**
+  - Added `InstitutionController/Service` (`POST /institution/init`, `GET/PATCH /institution`, `POST /institution/logo` -> `501 LOGO_UPLOAD_DEFERRED_Q15`, contiguous status version replacement using `pg_advisory_xact_lock` + tail `FOR UPDATE` + deferred `#36`).
+  - Added `DepartmentsController/Service` (department CRUD, concurrent `FOR UPDATE` HOD appointment/replace/revoke & `#27` stale pointer reconciliation, `DELEGATE_CAPABILITY` + `tx_expiry` pre-read committed audit `#26` & `pg_advisory_xact_lock_shared`/`pg_advisory_xact_lock` serialization).
+  - Added `AcademicsController/Service` (programmes, years, semesters `#37`, sections `#32` two-layer in-charge binding, subgroups, subjects/offerings/allocations `#38`–`#40`, holidays) and `StudentsController/Service` (atomic onboarding `#28`, confidential `student_parent_contacts` isolation, sensitive single-record `student.profile_viewed`/`student.history_viewed` audits, atomic idempotent transfers, cross-dept `MAIN_ADMIN` enforcement).
+- **M2 Frontend & E2E (`apps/web/`):**
+  - Added `InstitutionStructurePanel` integrated into `/admin`, `/hod`, and `/incharge` with `WCAG 2.2 AA` contrast and keyboard-accessible tabs.
+  - Note on `apps/web/next-env.d.ts`: Never staged or committed; running `next typegen` (`pnpm --filter @attendpro/web typecheck`) regenerated it back to `import "./.next/types/routes.d.ts";` and cleared its pre-existing uncommitted `.next/dev/types/routes.d.ts` working-tree delta.
 
 ## Not done
-- M2–M9 milestones and Launch Readiness (`85.0%` remaining; M2 cannot begin until Gate `PLAN-M2` is approved).
+- M3–M9 milestones and Launch Readiness (`77.0%` remaining; awaiting separate authorization for push/PR of `m2-structure` and `PLAN-M3`).
+- Deferred / Out of Scope in M2: institution logo upload (`Q-15` / `501 LOGO_UPLOAD_DEFERRED_Q15`, `StoragePort` unchanged), timezone selection UI (`Q-09` provisional UTC), student self-service roster page UI polish / portal expansions beyond M2 scope, guardian portal (`OUT`), year-end promotion (`Q-08` / M9).
 
-## Actual verification results (10 December 2026 — branch `m1-accounts`, post-PR #1 security review fixes)
-
-| Check / Command | Exit Code | Outcome | Observed output summary |
-|---|---|---|---|
-| `C:\` and `E:\` disk free space | `0` | **VERIFIED** | `C:\` = `3.4 GB`, `E:\` = `131.59 GB` (caches on `E:\collegeattendance\`). |
-| `pnpm services:check` (with Mailpit started) | `0` | **PASSED** | Node `v24.11.0`, pnpm `10.15.1`, PostgreSQL 16, Memurai Developer (`localhost:6379`), Mailpit (`E:\collegeattendance\tools\mailpit\mailpit.exe`, SMTP `localhost:1025`), `.local-storage/` all `[PASS]`. |
-| Live Mailpit SMTP probe (`nodemailer` -> `:1025` / `:8025`) | `0` | **PASSED** | `MAILPIT_COUNT=1 LATEST=M1 SMTP Mailpit Probe` confirmed against Mailpit HTTP API, then cleared. |
-| `pnpm lint` | `0` | **PASSED** | `eslint .` passed with `0` errors and `0` warnings. |
-| `pnpm typecheck` | `0` | **PASSED** | `turbo run typecheck` passed `10/10` tasks via TypeScript `7.0.2` (`scripts/tsc7.mjs`). |
-| `pnpm test` (`GUARD-01` + Vitest + `GUARD-02` + `bootstrap-input.test.mjs`) | `0` | **PASSED** | `[guard:mock] PASSED`; `28/28` Vitest unit tests (`9` turbo tasks, `6` packages, `0` skipped); `[guard:mock:test] PASSED`; `bootstrap-input.test.mjs` `8/8` tests passed (hidden TTY prompts, Ctrl+C cancellation + raw mode restore, `--token-stdin`, zero CLI/positional secret exposure). |
-| `pnpm build` | `0` | **PASSED** | `turbo run build` passed `6/6` tasks (`api` `nest build`, `web` `next build`, `worker`, `db`, `domain`, `shared`). |
-| `pnpm test:int` | `0` | **PASSED** | Ephemeral `attendpro_test` created, migrated (`2` migrations), tested across `3` suites / `9/9` tests (`01-db-security.int.spec.ts` `4/4` verifying CLI secret-arg rejection & `--token-stdin` no-echo, `02-auth-rbac.int.spec.ts` `4/4`, `health.int.spec.ts` `1/1`), and dropped cleanly. |
-| `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright`) | `0` | **PASSED** | `4/4` Playwright + `@axe-core/playwright` (`wcag22aa`) tests passed (`m1-auth-rbac.spec.ts` `3/3`, `smoke.spec.ts` `1/1`) against built API (`:3001`) and Web (`:3000`) with zero accessibility violations. |
-| `git ls-files .env` | `0` | **PASSED (empty)** | `.env` is untracked and gitignored. |
-| `git grep -n -E "postgres(ql)?://[^ ]*:[^ ]*@"` | `0` | **PASSED (safe)** | Matches only `.env.example` placeholders (`CHANGE_ME_LOCAL_ONLY`) and `.github/workflows/ci.yml` ephemeral runner URLs (`attendpro_ci_only`, `postgres`). |
-| **GitHub Actions CI (PR #1 final head `4541a0e` + fix `d48c6c7`)** | — | **PASSED (`completed` / `success`)** | PR [#1](https://github.com/Deekshitkumar24/College-Attendance-App-VJIT/pull/1) merged into `main` (`4b2021a`) · Final PR-head Run **`48554788077`** (`4541a0e`) & fix Run **`48554198633`** (`d48c6c7`) both passed (`success` on Ubuntu & Windows). |
+## Final verification results (branch `m2-structure`, 11 December 2026 — Post-Remediation)
+- `pnpm services:check` (native PostgreSQL 16 `:5432`, Memurai `:6379`, Mailpit `E:\collegeattendance\tools\mailpit\mailpit.exe` `:1025`, `.local-storage/`): exit `0` (**PASSED**; temporary Mailpit process stopped cleanly after verification).
+- `pnpm guard:mock` & `pnpm guard:mock:test`: exit `0` (**PASSED**, zero GUARD-01 / GUARD-02 violations).
+- `pnpm lint`: exit `0` (**PASSED**, zero errors/warnings).
+- `pnpm typecheck` / `tsc7` (`domain`, `shared`, `db`, `api`, `worker`, `web`, `seed` — 10/10 tasks) + `pnpm build` (6/6 tasks): exit `0` (**PASSED**).
+- `pnpm test` (`domain` 22/22, `shared` 7/7, `db` 1/1, `api` 4/4, `worker` 3/3, `web` 2/2, `bootstrap-input.test.mjs` 8/8): exit `0` (**PASSED**).
+- `pnpm test:int` (disposable `attendpro_test`, all 3 migrations applied & dropped): exit `0` (**PASSED**, `6/6` suites, `16/16` tests covering M1 `01`–`02`, `health`, and M2 `03`–`05` across all `47` canonical `AT-M2-*` scenarios: `41` full/substantial direct automated assertions + `6` partial automated assertions (`AT-M2-06`, `09`, `D04`, `H02`, `S03`, `U03`) whose remaining secondary edge permutations rely on PostgreSQL DDL constraints/triggers or API guards; `0` completely untested IDs).
+- `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright` with per-run `RATE_LIMIT_PREFIX` against disposable `attendpro_e2e` DB, then dropped): exit `0` (**PASSED**, `6/6` Playwright + `@axe-core/playwright` `wcag22aa` tests with zero violations: `m1-auth-rbac` 3/3, `m2-structure` 2/2, `smoke` 1/1).
+- Remote CI (`GitHub Actions`): **NOT VERIFIED** — branch `m2-structure` remains local only pending explicit owner authorization to push.
+- Security hygiene: `git ls-files .env` empty; `git diff -- apps/web/next-env.d.ts` empty (pre-existing delta cleared by `next typegen`); M1 `01`/`02` suites pass unmodified.
 
 ## Known issues (S1 to S4)
 - **KI-001 (S4 Low):** `eslint-config-next@16.5.1` peer warning (`eslint@^9` vs `eslint@10.16.0`); safe under root flat config.
 
 ## Pending approvals & open questions (`docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md`)
-- **`PLAN-M2`:** Open — M2 planning submitted for owner review; do not create `m2-structure` or write M2 code until `PLAN-M2` is approved.
-- **Unconfirmed M1/Standing Decisions:** `D-14` (`DEFAULT, not yet confirmed`), proposed rate limits `10/15m` account & `100/15m` IP (`PROPOSED, NOT YET CONFIRMED`), `attendpro_rls_definer` / bootstrap challenge design (`PROPOSED, NOT YET CONFIRMED`), `G-01`–`G-04`, `G-06`, `ADR-002`, `ADR-004` (`DEFAULT, not yet confirmed`).
-- **Original ZIP comparison:** Pending — no owner ZIP present in `E:\collegeattendance\`.
-- **SMS / WhatsApp / Production Email:** Untested in development; student OTP uses Mailpit/email (`G-06`). Real provider integrations await `Q-10` credentials.
+- **`SIGNOFF-M2`:** **SIGNED OFF** (`11 December 2026`) at verified remediation commit `6469eee` on local branch `m2-structure`, with the following explicitly accepted qualifications: (1) Remote GitHub Actions CI remains unverified until push is separately authorized; (2) `6` acceptance-test IDs (`AT-M2-06`, `09`, `D04`, `H02`, `S03`, `U03`) retain documented partial sub-scenario coverage; (3) original ZIP comparison remains pending; (4) all `OPEN`, `DEFAULT`, and `PROPOSED` decisions remain unconfirmed; (5) `docs/company.pdf` remains untouched and untracked; and (6) `apps/web/next-env.d.ts` is not to be recreated or modified without instruction. Awaiting separate authorization for push/PR, merge, and `PLAN-M3`.
+- **Unconfirmed Decisions:** `Q-01`–`Q-17` (`OPEN`), `D-01`–`D-31` except `D-07` (`DEFAULT, not yet confirmed`), `G-01`–`G-10` (`DEFAULT, not yet confirmed`), `M2-DEC-01`–`M2-DEC-09` (`PROPOSED, NOT YET CONFIRMED`), `ADR-002`, `ADR-004`, `ADR-005` (`DEFAULT, not yet confirmed`), rate limits & `attendpro_rls_definer` (`PROPOSED, NOT YET CONFIRMED`).
+- **Original ZIP comparison:** Pending — zero `.zip` files present in `E:\collegeattendance\`.
+- **SMS / WhatsApp / Production Email:** Untested in development (`G-06` uses Mailpit/email only); real provider integrations await `Q-10` credentials.

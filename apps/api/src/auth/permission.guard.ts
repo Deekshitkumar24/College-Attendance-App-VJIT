@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { evaluateAuthorization, type Capability } from '@attendpro/domain';
+import { evaluateAuthorization, type Capability, type DelegateCapability } from '@attendpro/domain';
 import type { Request } from 'express';
-import { REQUIRED_CAPABILITY_KEY } from './decorators.js';
+import { ALLOW_DELEGATE_CAPABILITY_KEY, REQUIRED_CAPABILITY_KEY } from './decorators.js';
 
 @Injectable()
 export class PermissionGuard implements CanActivate {
@@ -37,6 +37,19 @@ export class PermissionGuard implements CanActivate {
     });
 
     if (!decision.allowed) {
+      const delegateCap = this.reflector.getAllAndOverride<DelegateCapability | undefined>(
+        ALLOW_DELEGATE_CAPABILITY_KEY,
+        [context.getHandler(), context.getClass()],
+      );
+      if (
+        delegateCap &&
+        auth.mfaSatisfied &&
+        (auth.activeRole === 'FACULTY' || auth.activeRole === 'INCHARGE')
+      ) {
+        // Endpoint-level DelegateAccessService enforces DB + live HOD ceiling + committed tx_expiry
+        return true;
+      }
+
       throw new ForbiddenException({
         code: decision.reason,
         message: 'You do not have permission to perform this action.',
