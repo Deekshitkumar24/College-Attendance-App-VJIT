@@ -24,6 +24,16 @@ const SYSTEM_CTX = {
   activeRole: Role.MAIN_ADMIN,
 };
 
+async function withWorkerRls<T>(
+  prisma: PrismaClient,
+  fn: (tx: Parameters<Parameters<typeof withRlsContext>[2]>[0]) => Promise<T>,
+): Promise<T> {
+  return withRlsContext(prisma, SYSTEM_CTX, async (tx) => {
+    await tx.$executeRaw`SELECT pg_catalog.set_config('app.worker_context', 'm3-worker', true)`;
+    return fn(tx);
+  });
+}
+
 function resolveLocalStorageDir(): string {
   const configured = process.env.LOCAL_STORAGE_PATH || '.local-storage';
   if (path.isAbsolute(configured)) {
@@ -137,7 +147,7 @@ export async function startM3ImportWorkers(
     async (job) => {
       const payload = job.data;
       if (payload.kind === 'SCAN') {
-        const jobRow = await withRlsContext(prisma, SYSTEM_CTX, async (tx) => {
+        const jobRow = await withWorkerRls(prisma, async (tx) => {
           const rows = await tx.$queryRaw<
             Array<{ status: ImportJobStatus; source_filename: string; source_sha256: string; source_storage_key: string | null }>
           >`SELECT status, source_filename, source_sha256, source_storage_key FROM public.import_jobs WHERE id = ${payload.jobId}::uuid`;
@@ -171,7 +181,7 @@ export async function startM3ImportWorkers(
           errCode = 'SCAN_IO_ERROR';
         }
 
-        const out = await withRlsContext(prisma, SYSTEM_CTX, async (tx) => {
+        const out = await withWorkerRls(prisma, async (tx) => {
           return tx.$queryRaw<Array<{ new_status: ImportJobStatus; auto_retry_delay_sec: number | null; purge_source_now: boolean }>>`
             SELECT new_status, auto_retry_delay_sec, purge_source_now FROM public.app_import_record_scan_outcome(
               ${payload.jobId}::uuid, 'FINISH_SCAN'::text, ${outcome}::text, ${errCode}::text, ${payload.correlationId}::text
@@ -194,7 +204,7 @@ export async function startM3ImportWorkers(
 
       if (payload.kind === 'COMMIT') {
         const batchSize = payload.batchSize ?? IMPORT_LIMITS.DEFAULT_COMMIT_BATCH_SIZE;
-        await withRlsContext(prisma, SYSTEM_CTX, (tx) =>
+        await withWorkerRls(prisma, (tx) =>
           tx.$queryRaw`
             SELECT * FROM public.app_import_commit_batch(
               ${payload.jobId}::uuid, 'BEGIN_BATCH'::text, ARRAY[]::uuid[], ${payload.correlationId}::text
@@ -202,7 +212,7 @@ export async function startM3ImportWorkers(
           `,
         );
 
-        const rowIds = await withRlsContext(prisma, SYSTEM_CTX, async (tx) => {
+        const rowIds = await withWorkerRls(prisma, async (tx) => {
           const r = await tx.$queryRaw<Array<{ id: string }>>`
             SELECT id FROM public.import_rows
             WHERE job_id = ${payload.jobId}::uuid
@@ -216,7 +226,7 @@ export async function startM3ImportWorkers(
         try {
           for (let i = 0; i < rowIds.length; i += batchSize) {
             const chunk = rowIds.slice(i, i + batchSize);
-            await withRlsContext(prisma, SYSTEM_CTX, (tx) =>
+            await withWorkerRls(prisma, (tx) =>
               tx.$queryRaw`
                 SELECT * FROM public.app_import_commit_batch(
                   ${payload.jobId}::uuid, 'APPLY_BATCH'::text, ${chunk}::uuid[], ${payload.correlationId}::text
@@ -224,7 +234,7 @@ export async function startM3ImportWorkers(
               `,
             );
           }
-          await withRlsContext(prisma, SYSTEM_CTX, (tx) =>
+          await withWorkerRls(prisma, (tx) =>
             tx.$queryRaw`
               SELECT * FROM public.app_import_commit_batch(
                 ${payload.jobId}::uuid, 'FINALIZE_COMMIT'::text, ARRAY[]::uuid[], ${payload.correlationId}::text
@@ -234,7 +244,7 @@ export async function startM3ImportWorkers(
           await deleteStorageObjectIdempotent(storageDir, `imports/${payload.jobId}/converted.xlsx`).catch(() => undefined);
           return { committed: true };
         } catch {
-          await withRlsContext(prisma, SYSTEM_CTX, (tx) =>
+          await withWorkerRls(prisma, (tx) =>
             tx.$queryRaw`
               SELECT * FROM public.app_import_commit_batch(
                 ${payload.jobId}::uuid, 'FAIL_TRANSIENT'::text, ARRAY[]::uuid[], ${payload.correlationId}::text
@@ -247,7 +257,7 @@ export async function startM3ImportWorkers(
 
       if (payload.kind === 'JANITOR') {
         const nowIso = new Date().toISOString();
-        const candidates = await withRlsContext(prisma, SYSTEM_CTX, (tx) =>
+        const candidates = await withWorkerRls(prisma, (tx) =>
           tx.$queryRaw<
             Array<{
               id: string;
@@ -284,7 +294,7 @@ export async function startM3ImportWorkers(
         const nowMs = Date.now();
         for (const c of candidates) {
           try {
-            await withRlsContext(prisma, SYSTEM_CTX, async (tx) => {
+            await withWorkerRls(prisma, async (tx) => {
               await tx.$executeRaw`SELECT pg_catalog.pg_advisory_xact_lock(301, pg_catalog.hashtext(${c.id}::text))`;
               const fresh = (
                 await tx.$queryRaw<typeof candidates>`
@@ -292,7 +302,7 @@ export async function startM3ImportWorkers(
                          commit_key_reserved, scan_recovery_deadline_at, staging_expires_at,
                          commit_recovery_deadline_at, commit_key_expires_at,
                          source_blob_expires_at, error_workbook_expires_at
-                  FROM public.import_jobs WHERE id = ${c.id}::uuid FOR UPDATE
+                  FROM public.import_jobs WHERE id = ${c.id}::uuid
                 `
               )[0];
               if (!fresh || ['SCANNING', 'QUEUED', 'COMMITTING'].includes(fresh.status)) return;
@@ -373,7 +383,7 @@ export async function startM3ImportWorkers(
               }
             });
           } catch (err) {
-            await withRlsContext(prisma, SYSTEM_CTX, (tx) =>
+            await withWorkerRls(prisma, (tx) =>
               tx.$queryRaw`
                 SELECT * FROM public.app_import_janitor_step(
                   ${c.id}::uuid, 'PURGE_FAILED'::text, ${JSON.stringify({ message: err instanceof Error ? err.message : 'delete_failed' })}::jsonb, ${payload.correlationId}::text

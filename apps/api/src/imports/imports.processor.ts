@@ -6,6 +6,7 @@ import {
 } from '@attendpro/domain';
 import { IMPORT_LIMITS, type ImportJobStatus } from '@attendpro/shared';
 import { Role } from '@attendpro/db';
+import { logSafe } from '../common/safe-logger.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { STORAGE_PORT, type StoragePort } from '../storage/storage.port.js';
 import { ImportsQueueService } from './imports.queue.js';
@@ -37,7 +38,11 @@ export class ImportsProcessorService {
     options?: { skipAutoRetrySchedule?: boolean },
   ): Promise<{ newStatus: ImportJobStatus; delaySeconds: number | null }> {
     const rlsCtx = ctx ?? { userId: '00000000-0000-0000-0000-000000000000', activeRole: Role.MAIN_ADMIN };
+    const isSystemWorker = rlsCtx.userId === '00000000-0000-0000-0000-000000000000';
     const startRow = await this.db.withRls(rlsCtx, async (tx) => {
+      if (isSystemWorker) {
+        await tx.$executeRaw`SELECT pg_catalog.set_config('app.worker_context', 'm3-worker', true)`;
+      }
       const jobRows = await tx.$queryRaw<
         Array<{
           id: string;
@@ -99,6 +104,9 @@ export class ImportsProcessorService {
     }
 
     const resRows = await this.db.withRls(rlsCtx, async (tx) => {
+      if (isSystemWorker) {
+        await tx.$executeRaw`SELECT pg_catalog.set_config('app.worker_context', 'm3-worker', true)`;
+      }
       return tx.$queryRaw<
         Array<{
           job_id: string;
@@ -213,10 +221,18 @@ export class ImportsProcessorService {
         });
       }
 
-      const inspected = await inspectAndParseXlsxBuffer(xlsxBuf, {
-        expectedSha256: xlsxSha,
-        hashMismatchCode: 'CONVERTED_ARTIFACT_TAMPERED',
-      });
+      let inspected;
+      try {
+        inspected = await inspectAndParseXlsxBuffer(xlsxBuf, {
+          expectedSha256: xlsxSha,
+          hashMismatchCode: 'CONVERTED_ARTIFACT_TAMPERED',
+        });
+      } catch (err) {
+        if (err instanceof WorkbookSecurityError && !err.code.startsWith('CONVERTED_')) {
+          throw new WorkbookSecurityError(`CONVERTED_${err.code}`, err.message);
+        }
+        throw err;
+      }
       return {
         sheets: inspected.sheets,
         matrixBySheet: inspected.matrixBySheet,
@@ -300,6 +316,11 @@ export class ImportsProcessorService {
 
       return { finalStatus, processedRows: totalProcessed };
     } catch (err) {
+      logSafe('error', 'import.commit_batch_transient_error', {
+        jobId,
+        correlationId,
+        error: err instanceof Error ? err.message : 'unknown_error',
+      });
       const failOut = await this.db.withRls(ctx, async (tx) => {
         return tx.$queryRaw<Array<{ new_status: ImportJobStatus }>>`
           SELECT new_status FROM public.app_import_commit_batch(
@@ -328,7 +349,11 @@ export class ImportsProcessorService {
     nowOverride?: Date,
   ): Promise<{ cleanedUp: number; partialFinalized: number; releasedKeys: number; purgedArtifacts: number }> {
     const nowIso = (nowOverride ?? new Date()).toISOString();
+    const isSystemWorker = ctx.userId === '00000000-0000-0000-0000-000000000000';
     const candidates = await this.db.withRls(ctx, async (tx) => {
+      if (isSystemWorker) {
+        await tx.$executeRaw`SELECT pg_catalog.set_config('app.worker_context', 'm3-worker', true)`;
+      }
       return tx.$queryRaw<
         Array<{
           id: string;
@@ -369,6 +394,9 @@ export class ImportsProcessorService {
     for (const c of candidates) {
       try {
         await this.db.withRls(ctx, async (tx) => {
+          if (isSystemWorker) {
+            await tx.$executeRaw`SELECT pg_catalog.set_config('app.worker_context', 'm3-worker', true)`;
+          }
           await tx.$executeRaw`SELECT pg_catalog.pg_advisory_xact_lock(301, pg_catalog.hashtext(${c.id}::text))`;
           const freshRows = await tx.$queryRaw<
             Array<{
@@ -392,7 +420,6 @@ export class ImportsProcessorService {
                    source_blob_expires_at, error_workbook_expires_at
             FROM public.import_jobs
             WHERE id = ${c.id}::uuid
-            FOR UPDATE
           `;
           const fresh = freshRows[0];
           if (!fresh || ['SCANNING', 'QUEUED', 'COMMITTING'].includes(fresh.status)) {
@@ -497,6 +524,9 @@ export class ImportsProcessorService {
       } catch (err) {
         await this.db
           .withRls(ctx, async (tx) => {
+            if (isSystemWorker) {
+              await tx.$executeRaw`SELECT pg_catalog.set_config('app.worker_context', 'm3-worker', true)`;
+            }
             await tx.$queryRaw`
               SELECT * FROM public.app_import_janitor_step(
                 ${c.id}::uuid, 'PURGE_FAILED'::text,

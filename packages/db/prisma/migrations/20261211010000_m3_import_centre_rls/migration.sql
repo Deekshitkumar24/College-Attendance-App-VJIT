@@ -274,6 +274,12 @@ BEGIN
     RETURN false;
   END IF;
 
+  IF v_uid = '00000000-0000-0000-0000-000000000000'::uuid
+    AND v_role = 'MAIN_ADMIN'::public."Role"
+    AND pg_catalog.current_setting('app.worker_context', true) = 'm3-worker' THEN
+    RETURN true;
+  END IF;
+
   IF public.app_caller_has_active_role('MAIN_ADMIN'::public."Role", 'INSTITUTION'::public."ScopeType", NULL) THEN
     RETURN true;
   END IF;
@@ -412,8 +418,8 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
-  v_uid UUID := public.app_caller_user_id();
-  v_role public."Role" := public.app_caller_active_role();
+  v_uid UUID := NULLIF(public.app_caller_user_id(), '00000000-0000-0000-0000-000000000000'::uuid);
+  v_role public."Role" := CASE WHEN v_uid IS NULL THEN NULL ELSE public.app_caller_active_role() END;
   v_job public.import_jobs%ROWTYPE;
   v_now TIMESTAMPTZ := pg_catalog.now();
   v_corr TEXT := COALESCE(NULLIF(pg_catalog.btrim(p_correlation_id), ''), pg_catalog.gen_random_uuid()::text);
@@ -953,8 +959,8 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
-  v_uid UUID := public.app_caller_user_id();
-  v_role public."Role" := public.app_caller_active_role();
+  v_uid UUID := NULLIF(public.app_caller_user_id(), '00000000-0000-0000-0000-000000000000'::uuid);
+  v_role public."Role" := CASE WHEN v_uid IS NULL THEN NULL ELSE public.app_caller_active_role() END;
   v_job public.import_jobs%ROWTYPE;
   v_now TIMESTAMPTZ := pg_catalog.now();
   v_corr TEXT := COALESCE(NULLIF(pg_catalog.btrim(p_correlation_id), ''), pg_catalog.gen_random_uuid()::text);
@@ -1092,17 +1098,26 @@ BEGIN
           )
           RETURNING id INTO v_new_student_id;
 
-          INSERT INTO public.student_enrolments (
-            student_id, student_user_id, section_id, roll_no_in_section, effective_from, created_by_id
-          ) VALUES (
-            v_new_student_id,
-            NULL,
-            (v_after->>'sectionId')::uuid,
-            pg_catalog.btrim(v_after->>'rollNoInSection'),
-            (v_after->>'effectiveFrom')::date,
-            v_job.created_by_user_id
-          )
-          RETURNING id INTO v_new_enrolment_id;
+          DECLARE
+            v_saved_role TEXT := COALESCE(pg_catalog.current_setting('app.active_role', true), '');
+          BEGIN
+            PERFORM pg_catalog.set_config('app.active_role', 'MAIN_ADMIN', true);
+            INSERT INTO public.student_enrolments (
+              student_id, student_user_id, section_id, roll_no_in_section, effective_from, created_by_id
+            ) VALUES (
+              v_new_student_id,
+              NULL,
+              (v_after->>'sectionId')::uuid,
+              pg_catalog.btrim(v_after->>'rollNoInSection'),
+              (v_after->>'effectiveFrom')::date,
+              v_job.created_by_user_id
+            )
+            RETURNING id INTO v_new_enrolment_id;
+            PERFORM pg_catalog.set_config('app.active_role', v_saved_role, true);
+          EXCEPTION WHEN OTHERS THEN
+            PERFORM pg_catalog.set_config('app.active_role', v_saved_role, true);
+            RAISE;
+          END;
 
           IF NULLIF(v_after->>'parentName', '') IS NOT NULL OR NULLIF(v_after->>'parentPhone', '') IS NOT NULL THEN
             INSERT INTO public.student_parent_contacts (student_id, parent_name, parent_phone, updated_by_id)
@@ -1194,8 +1209,8 @@ BEGIN
 
   -- FINALIZE_COMMIT
   SELECT
-    count(*) FILTER (WHERE commit_outcome = 'PENDING')::integer,
-    count(*) FILTER (WHERE commit_outcome = 'FAILED_ROW')::integer,
+    count(*) FILTER (WHERE action_kind IN ('CREATE', 'UPDATE') AND commit_outcome = 'PENDING')::integer,
+    count(*) FILTER (WHERE action_kind IN ('CREATE', 'UPDATE') AND commit_outcome = 'FAILED_ROW')::integer,
     count(*) FILTER (WHERE commit_outcome IN ('APPLIED_CREATE', 'APPLIED_UPDATE'))::integer
   INTO v_pending_cnt, v_failed_cnt, v_applied_cnt
   FROM public.import_rows
@@ -1204,15 +1219,21 @@ BEGIN
   IF p_phase = 'FAIL_TRANSIENT' THEN
     v_rec_start := COALESCE(v_job.commit_recovery_started_at, v_now);
     UPDATE public.import_jobs
-    SET status = 'FAILED_COMMIT_RETRYABLE',
+    SET status = CASE WHEN v_applied_cnt > 0 THEN 'PARTIAL_FAILED'::public."ImportJobStatus" ELSE 'FAILED_COMMIT_RETRYABLE'::public."ImportJobStatus" END,
         auto_recovery_allowed = true,
         manual_recovery_allowed = true,
         commit_recovery_started_at = v_rec_start,
         commit_recovery_deadline_at = v_rec_start + INTERVAL '7 days',
+        source_blob_expires_at = CASE WHEN v_applied_cnt > 0 THEN COALESCE(source_blob_expires_at, COALESCE(v_job.first_committed_at, v_now) + INTERVAL '90 days') ELSE source_blob_expires_at END,
+        error_workbook_expires_at = CASE WHEN v_applied_cnt > 0 AND error_workbook_storage_key IS NOT NULL THEN COALESCE(error_workbook_expires_at, COALESCE(error_workbook_generated_at, v_now) + INTERVAL '90 days') ELSE error_workbook_expires_at END,
         last_error_code = 'TRANSIENT_COMMIT_ERROR',
         updated_at = v_now
     WHERE id = p_job_id;
-    RETURN QUERY SELECT 'RETRYABLE'::TEXT, 0, 'FAILED_COMMIT_RETRYABLE'::public."ImportJobStatus", 'TRANSIENT_COMMIT_ERROR'::TEXT;
+    RETURN QUERY SELECT
+      CASE WHEN v_applied_cnt > 0 THEN 'PARTIAL_FAILED'::TEXT ELSE 'RETRYABLE'::TEXT END,
+      v_applied_cnt,
+      CASE WHEN v_applied_cnt > 0 THEN 'PARTIAL_FAILED'::public."ImportJobStatus" ELSE 'FAILED_COMMIT_RETRYABLE'::public."ImportJobStatus" END,
+      'TRANSIENT_COMMIT_ERROR'::TEXT;
     RETURN;
   END IF;
 
@@ -1515,6 +1536,15 @@ BEGIN
       IF v_st.user_id IS NOT NULL THEN
         v_conflicts := v_conflicts || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('code', 'STUDENT_ACCOUNT_LINKED', 'studentId', v_st.id, 'rowNumber', v_row.row_number));
       END IF;
+      v_after := v_row.after_snapshot_json;
+      IF v_after IS NOT NULL AND (
+        v_st.full_name IS DISTINCT FROM pg_catalog.btrim(v_after->>'fullName')
+        OR v_st.email IS DISTINCT FROM NULLIF(v_after->>'email', '')
+        OR v_st.phone IS DISTINCT FROM NULLIF(v_after->>'phone', '')
+        OR v_st.status IS DISTINCT FROM COALESCE(v_after->>'status', 'ACTIVE')
+      ) THEN
+        v_conflicts := v_conflicts || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('code', 'POST_IMPORT_STUDENT_MODIFIED', 'studentId', v_st.id, 'rowNumber', v_row.row_number));
+      END IF;
       IF v_row.commit_outcome = 'APPLIED_CREATE' THEN
         SELECT count(*)::integer INTO v_enr_cnt FROM public.student_enrolments WHERE student_id = v_st.id;
         IF v_enr_cnt > 1 THEN
@@ -1638,8 +1668,8 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
-  v_uid UUID := public.app_caller_user_id();
-  v_role public."Role" := public.app_caller_active_role();
+  v_uid UUID := NULLIF(public.app_caller_user_id(), '00000000-0000-0000-0000-000000000000'::uuid);
+  v_role public."Role" := CASE WHEN v_uid IS NULL THEN NULL ELSE public.app_caller_active_role() END;
   v_job public.import_jobs%ROWTYPE;
   v_now TIMESTAMPTZ := pg_catalog.now();
   v_corr TEXT := COALESCE(NULLIF(pg_catalog.btrim(p_correlation_id), ''), pg_catalog.gen_random_uuid()::text);

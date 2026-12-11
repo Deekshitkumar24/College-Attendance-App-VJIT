@@ -193,20 +193,26 @@ export class ImportsController {
   @RequireCapability('IMPORT_STUDENTS')
   @AllowDelegateCapability('manage_student_profile')
   @Post(':id/commit')
-  commitJob(
+  @HttpCode(202)
+  async commitJob(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() rawBody: unknown,
     @Query('inline') inline: string | undefined,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
     const body = parseStructureBody(CommitImportSchema, rawBody);
-    return this.importsService.commitJob(
+    const result = await this.importsService.commitJob(
       req.auth!,
       id,
       body,
       req.correlationId || 'import-commit',
       { executeInline: inline !== 'false' && process.env.IMPORT_QUEUE_ONLY !== 'true' },
     );
+    if (result.replayed) {
+      res.status(200);
+    }
+    return result;
   }
 
   @RequireCapability('IMPORT_STUDENTS')

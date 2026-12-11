@@ -25,6 +25,7 @@ import {
   IMPORT_LIMITS,
   type CommitImportInput,
   type CreateImportMappingInput,
+  type ImportCanonicalField,
   type ImportJobStatus,
   type ImportScanStatus,
   type RollbackImportInput,
@@ -555,7 +556,10 @@ export class ImportsService {
           tx.importMapping.findUnique({ where: { id: input.mappingId! } }),
         );
         if (saved && Array.isArray(saved.columnMapJson)) {
-          columnMap = saved.columnMapJson as Array<{ sourceHeader: string; targetField: any }>;
+          columnMap = saved.columnMapJson as Array<{
+            sourceHeader: string;
+            targetField: ImportCanonicalField | null;
+          }>;
         }
       }
       if (!columnMap) {
@@ -682,11 +686,6 @@ export class ImportsService {
       }
 
       await this.db.withRls({ userId: auth.userId, activeRole: auth.activeRole }, async (tx) => {
-        await tx.$executeRaw`
-          UPDATE public.import_jobs
-          SET sheet_name = ${sheetName}::text, header_row_index = ${headerRowIndex}::integer
-          WHERE id = ${job.id}::uuid
-        `.catch(() => undefined); // read-only for attendpro_app; #46 updates status + snapshots safely
         await tx.$queryRaw`
           SELECT * FROM public.app_import_finalize_validation(
             ${job.id}::uuid,
@@ -887,7 +886,7 @@ export class ImportsService {
    * Whole-job atomic rollback via TX-A (`#50`) + `RollbackConflictAbortSentinel` -> TX-B durable conflict audit `(305)`.
    */
   async rollbackJob(auth: AuthContext, jobId: string, input: RollbackImportInput, correlationId: string) {
-    this.assertImportRole(auth);
+    await this.getAccessibleJobRow(auth, jobId);
     try {
       const rbRes = await this.db.withRls({ userId: auth.userId, activeRole: auth.activeRole }, async (tx) => {
         const rows = await tx.$queryRaw<
@@ -1016,7 +1015,7 @@ export class ImportsService {
         `;
 
         const jobs = await tx.$queryRaw<DbImportJobRow[]>`
-          SELECT * FROM public.import_jobs WHERE id = ${jobId}::uuid FOR UPDATE
+          SELECT * FROM public.import_jobs WHERE id = ${jobId}::uuid
         `;
         const job = jobs[0];
         if (!job) {
@@ -1050,7 +1049,6 @@ export class ImportsService {
             AND ir.invited_user_id IS NULL
             AND ir.student_id IS NOT NULL
           ORDER BY ir.row_number ASC
-          FOR UPDATE
         `;
 
         const filtered =

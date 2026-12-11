@@ -95,6 +95,7 @@ export class LibreOfficeXlsConverterAdapter implements XlsConverterPort {
       }
       throw new Error(
         `XLS_CONVERSION_FAILED: ${error instanceof Error ? error.message : 'LibreOffice conversion failed'}`,
+        { cause: error },
       );
     } finally {
       await fs.rm(workDir, { recursive: true, force: true }).catch(() => undefined);

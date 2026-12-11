@@ -6,6 +6,7 @@ import {
   NotImplementedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { extractPgCode } from '../structure/structure-utils.js';
 import { WorkbookSecurityError } from './workbook.security.js';
 import { XlsConverterUnavailableError } from './xls-converter.port.js';
 
@@ -47,7 +48,7 @@ export function rethrowImportError(err: unknown): never {
   }
 
   const pgErr = err as { code?: string; message?: string; meta?: { code?: string; message?: string } };
-  const sqlState = pgErr?.code || pgErr?.meta?.code;
+  const sqlState = extractPgCode(err) || pgErr?.code || pgErr?.meta?.code;
   const msg = pgErr?.meta?.message || pgErr?.message || 'Import operation failed.';
 
   if (sqlState === '42501') {

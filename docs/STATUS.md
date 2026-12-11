@@ -1,9 +1,38 @@
 # STATUS.md
 
-Milestone: **M2 SIGNED OFF (`SIGNOFF-M2` Approved at `6469eee` — 23.0% MVP [`5.0%` M0 + `10.0%` M1 + `8.0%` M2])** · **Closed: M0 (`G0`), M1 (`SIGNOFF-M1`) & M2 (`SIGNOFF-M2`)**
+Milestone: **M3 IMPLEMENTED (`SIGNOFF-M3` Pending Review — +12.0% MVP upon signoff; `23.0%` Closed: M0 `G0` + M1 `SIGNOFF-M1` + M2 `SIGNOFF-M2`)** · Local branch: `m3-import` (from `m2-structure` at `34bfb27`)
 Last updated: 2026-12-11
 
-## Done (M2 Signed Off at commit `6469eee`; Push/PR & M3 Pending Separate Authorization)
+## Done in M3 (`m3-import` — Pending `SIGNOFF-M3`)
+- **M3 Pure Domain & Shared (`packages/shared/`, `packages/domain/`):**
+  - Added strict `.strict()` import schemas & limits in `packages/shared/src/schemas/imports.ts` (`IMPORT_LIMITS`: 10 MB / 20k rows / 40 sheets / 100:1 compression ratio / `250` default batch size, 15-state `ImportJobStatusSchema`, `ImportScanStatusSchema`, deferred columns `parent_email`, `admission_year`, `subgroup_code` excluded per `M3-DEC-03`).
+  - Added zero-I/O modules `packages/domain/src/imports/{formula,csv,normalize,mapping,validate,index}.ts` and `imports.test.ts` (`6` tests in `domain`'s `28/28` unit tests): RFC-4180 CSV parser with UTF-8/CP-1252 fallback, 30-row header scanner, Appendix C alias matcher with ambiguous `Roll No`/`Admission No` prompt guard, E.164 `+91`, Unicode spacing, leading-zero & case-preserving `admission_no`/`roll_no`, `DD/MM` vs `MM/DD` date prompt, `=|+|-|@` formula neutralization (`'`), missing formula-cache warning flag, and `CREATE`/`UPDATE`/`NOOP`/`REJECTED` planning.
+- **M3 Schema, Migration & RLS Hardening (`packages/db/`, `scripts/`):**
+  - Added `4` M3 models (`ImportMapping`, `ImportJob`, `ImportRow`, `ImportCommitKeyHistory`) and additive SQL migration `20261211010000_m3_import_centre_rls` (`34` app tables / `35` physical tables incl. `_prisma_migrations`, `ENABLE` + `FORCE ROW LEVEL SECURITY` on all 4 M3 tables, `uq_import_jobs_active_upload_fp` & `uq_import_jobs_active_commit_key`, `chk_import_jobs_*` lifetime scan & immutable `commit_recovery_started_at` clock constraints, and `10` `SECURITY DEFINER` routines `#42`–`#51` owned by `attendpro_rls_definer` with `(303) ≺ (301)` ordering, ascending-UUID `FOREACH` lock loops, `M3-DEC-10` strict `students.user_id IS NOT NULL` rollback protection, and `NULLIF(..., '00000000-...')` worker audit support).
+  - Updated `scripts/lib/apply-db-hardening.mjs` cleanly; preserved zero modifications to M0/M1/M2 SQL migrations.
+- **M3 Storage, Scanner, LibreOffice Converter, API & Worker (`apps/api/`, `apps/worker/`):**
+  - Extended `StoragePort` & `LocalStorageAdapter` (`putObject`, `getObject`, idempotent `deleteObject` returning `'ABSENT_ALREADY'` on `ENOENT`, `statObject`) strictly for private import/error artifacts (keeping Q-15 logo uploads `501`).
+  - Added fail-closed `MalwareScannerPort` (`FailClosedUnconfiguredScannerAdapter` & native `WindowsDefenderScannerAdapter` for `MpCmdRun.exe`; Q-07 production choice stays `OPEN`), `LibreOfficeXlsConverterAdapter` (`501 XLS_CONVERTER_UNAVAILABLE` when `XLS_CONVERTER_PATH` absent; zero JS `.xls` fallback), and `workbook.security.ts` (central-dir zip bomb check, OLE2 encryption/vbaProject macro/externalLink/XXE rejection, SHA-256 tamper detection, `buildErrorWorkbookBuffer`).
+  - Built `ImportsController`/`ImportsService`/`ImportsProcessorService`/`ImportsQueueService` (`apps/api/src/imports/`) and BullMQ worker + hourly janitor (`apps/worker/src/imports/m3-worker.ts`): upload dedup, `/rescan` strictly gated to `SCAN_RETRY_EXHAUSTED` + max 2 manual rescans (`MAIN_ADMIN`/`HOD` only), `(303)->(301)` commit key reservation + replay window (`200` replay `<7d`, `202` queued commit), `250`-row batch commits, `MAIN_ADMIN`-only opt-in student activation invites (`tx_invite` `#49`), `TX-A`/`TX-B` `(305)` deduped rollback conflict audit, `runJanitorSweep` clocks (`SCAN_RETRY_EXHAUSTED 24h`, `VALIDATED/recovery 7d`, `PARTIAL_FINALIZED` `EXPIRED_UNCOMMITTED`, `90d` purge), and `extractPgCode` Prisma 7 error mapping.
+- **M3 Frontend & E2E (`apps/web/`):**
+  - Added `ImportCentrePanel` (`apps/web/src/components/import-centre-panel.tsx`) integrated into `/admin`, `/hod`, and `/incharge` with progressive workflow steps, role-gated `MAIN_ADMIN`-only invite panel, formula/error workbook downloads, and Playwright + axe WCAG 2.2 AA verification (`m3-import.spec.ts`).
+- **Pre-M3 Lock-Order Audit Completed:** Inspected `DepartmentsService`, `AcademicsService`, `StudentsService` (incl. `transferStudent`), and M2 triggers alongside M3 `#42`–`#51` + executed concurrent PG16 barrier tests (`AT-M3-18` + `transferStudent` vs M3 commit): confirmed acyclic lock graph (`(303) ≺ (301)` -> `students -> enrolments -> parent_contacts` sorted UUIDs -> `sections FOR SHARE`; keyspace `203` disjoint).
+
+## Verification Results on `m3-import` (11 December 2026)
+- `pnpm services:check` (native PostgreSQL 16 `:5432`, Memurai `:6379`, Mailpit `:1025`, `.local-storage/`): exit `0` (**PASSED**).
+- `pnpm guard:mock` & `pnpm guard:mock:test`: exit `0` (**PASSED**, 0 GUARD-01/GUARD-02 violations).
+- `pnpm lint`: exit `0` (**PASSED**, 0 errors, 0 warnings).
+- `pnpm typecheck` (`tsc7`): **10/10** tasks exit `0` (**PASSED**).
+- `pnpm build`: **6/6** tasks exit `0` (**PASSED**).
+- `pnpm test`: exit `0` (**PASSED** — `domain` `28/28`, `shared` `7/7`, `db` `1/1`, `api` unit `8/8`, `worker` `3/3`, `web` unit `2/2`, `bootstrap-input.test.mjs` `8/8`, plus mock-guard checks).
+- `pnpm test:int` (disposable `attendpro_test` DB, all 4 migrations + hardening applied & dropped cleanly): exit `0` (**PASSED** — `8/8` suites, `25/25` tests covering M1 `01`–`02`, `health`, M2 `03`–`05`, and M3 `06`–`07` exercising `AT-M3-01`–`AT-M3-21` incl. injected `ControllableTestXlsConverter` & `ControllableTestScanner`, live `MpCmdRun.exe` Windows Defender CSV probe when binary present, PG16 two-connection `Order A`/`Order B` row-lock barriers `LNK01`–`LNK04`, janitor `RET01`, and `S8` cross-job/M2-transfer deadlock barriers).
+- `pnpm e2e` (`PLAYWRIGHT_BROWSERS_PATH=E:\collegeattendance\.playwright`, all 4 migrations applied to dev DB): exit `0` (**PASSED** — `8/8` Chromium + `@axe-core/playwright` `wcag22aa` tests with 0 violations: `m1-auth-rbac` 3/3, `m2-structure` 2/2, `m3-import` 2/2, `smoke` 1/1).
+- Remote CI (`GitHub Actions`): **NOT VERIFIED** — branch `m3-import` remains local only pending explicit owner authorization to push.
+- Deferred / Host Conditions: (1) `Q-07` production malware scanner remains `OPEN` (runtime fails closed when unconfigured); (2) `soffice.exe` (`XLS_CONVERTER_PATH`) is not installed on host (`501 XLS_CONVERTER_UNAVAILABLE` verified; 20k-row LibreOffice `.xls` benchmark deferred until binary installed); (3) optional columns `parent_email`, `admission_year`, `subgroup_code` and faculty/subject imports remain deferred per `M3-DEC-03`; (4) `apps/web/next-env.d.ts` clean (`0` working-tree delta); `docs/company.pdf` untouched & untracked; `m2-structure` untouched at `34bfb27`.
+
+---
+
+## Previously Done (M2 Signed Off at `6469eee`; M1 PR #1 Merged at `4b2021a`; M0 `G0` Approved)
 - **M2 Domain & Shared (`packages/domain/`, `packages/shared/`):**
   - Added pure zero-I/O modules `structure/identifiers.ts` (`normalizeIdentifierPreserveLeadingZeros`), `structure/statuses.ts` (`resolveStatusDefinitionForDate`, `validateStatusDefinitionInput`, `ATTENDED`-only `0.00..1.00` weights, `NOT_RECORDED` locked `BLOCKING`), `structure/delegates.ts` (closed 9-capability allowlist -> 4 coarse M1 permissions with dual ceiling on `manage_section_incharges`, inclusive `[validFrom, validTo]` <= `180` inclusive calendar days `validTo <= validFrom + 179`), and `structure/subgroups.ts` (`ROLL_RANGE` / `IMPORT_COLUMN` preserving leading zeros).
   - Added strict `.strict()` DTOs in `packages/shared/src/schemas/structure.ts` rejecting deferred `logoStorageKey` (`Q-15`), `timezone` (`Q-09`), and immutable `admissionNo` updates.
