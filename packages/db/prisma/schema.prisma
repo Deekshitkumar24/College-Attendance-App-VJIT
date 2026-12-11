@@ -593,3 +593,178 @@ model StudentParentContact {
 
   @@map("student_parent_contacts")
 }
+
+enum ImportJobStatus {
+  UPLOADED
+  SCANNING
+  SCAN_UNAVAILABLE_RETRYABLE
+  SCAN_RETRY_EXHAUSTED
+  VALIDATING
+  VALIDATED
+  QUEUED
+  COMMITTING
+  COMPLETED
+  PARTIAL_FAILED
+  PARTIAL_FINALIZED
+  FAILED_COMMIT_RETRYABLE
+  FAILED_PERMANENT
+  ROLLED_BACK
+  CLEANED_UP
+}
+
+enum ImportScanStatus {
+  SCAN_PENDING
+  SCAN_PASSED
+  SCAN_FAILED
+  SCAN_UNAVAILABLE
+}
+
+enum ImportRowActionKind {
+  CREATE
+  UPDATE
+  NOOP
+  REJECTED
+}
+
+enum ImportRowCommitOutcome {
+  PENDING
+  APPLIED_CREATE
+  APPLIED_UPDATE
+  SKIPPED_NOOP
+  FAILED_ROW
+  EXPIRED_UNCOMMITTED
+  ROLLED_BACK
+}
+
+model ImportMapping {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  departmentId    String?   @map("department_id") @db.Uuid
+  sectionId       String?   @map("section_id") @db.Uuid
+  templateName    String    @map("template_name")
+  sourceSignature String?   @map("source_signature")
+  mappingVersion  Int       @default(1) @map("mapping_version")
+  columnMapJson   Json      @map("column_map_json")
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?   @map("updated_by_user_id") @db.Uuid
+  archivedAt      DateTime? @map("archived_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  jobs ImportJob[]
+
+  @@index([departmentId, sectionId], map: "idx_import_mappings_scope")
+  @@map("import_mappings")
+}
+
+model ImportJob {
+  id                       String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  departmentId             String?          @map("department_id") @db.Uuid
+  sectionId                String?          @map("section_id") @db.Uuid
+  createdByUserId          String           @map("created_by_user_id") @db.Uuid
+  mappingId                String?          @map("mapping_id") @db.Uuid
+  mappingVersion           Int              @default(1) @map("mapping_version")
+  sourceFilename           String           @map("source_filename")
+  sourceMime               String           @map("source_mime")
+  sourceSha256             String           @map("source_sha256") @db.Char(64)
+  sourceStorageKey         String?          @map("source_storage_key")
+  convertedXlsxStorageKey  String?          @map("converted_xlsx_storage_key")
+  convertedXlsxSha256      String?          @map("converted_xlsx_sha256") @db.Char(64)
+  errorWorkbookStorageKey  String?          @map("error_workbook_storage_key")
+  errorWorkbookGeneratedAt DateTime?        @map("error_workbook_generated_at")
+  uploadFingerprint        String           @map("upload_fingerprint") @db.Char(64)
+  commitIdempotencyKey     String?          @map("commit_idempotency_key")
+  commitKeyReserved        Boolean          @default(false) @map("commit_key_reserved")
+  commitKeyExpiresAt       DateTime?        @map("commit_key_expires_at")
+  commitKeyReleasedAt      DateTime?        @map("commit_key_released_at")
+  status                   ImportJobStatus  @default(UPLOADED)
+  scanStatus               ImportScanStatus @default(SCAN_PENDING) @map("scan_status")
+  autoRecoveryAllowed      Boolean          @default(false) @map("auto_recovery_allowed")
+  manualRecoveryAllowed    Boolean          @default(false) @map("manual_recovery_allowed")
+  autoScanAttempts         Int              @default(0) @map("auto_scan_attempts")
+  manualRescanCount        Int              @default(0) @map("manual_rescan_count")
+  scanTriggerMode          String?          @map("scan_trigger_mode")
+  lastScanErrorCode        String?          @map("last_scan_error_code")
+  lastErrorCode            String?          @map("last_error_code")
+  lastErrorMessage         String?          @map("last_error_message")
+  sheetName                String?          @map("sheet_name")
+  headerRowIndex           Int?             @map("header_row_index")
+  batchSize                Int              @default(250) @map("batch_size")
+  totalRows                Int              @default(0) @map("total_rows")
+  createCount              Int              @default(0) @map("create_count")
+  updateCount              Int              @default(0) @map("update_count")
+  noopCount                Int              @default(0) @map("noop_count")
+  rejectedCount            Int              @default(0) @map("rejected_count")
+  appliedCreateCount       Int              @default(0) @map("applied_create_count")
+  appliedUpdateCount       Int              @default(0) @map("applied_update_count")
+  rolledBackRowCount       Int              @default(0) @map("rolled_back_row_count")
+  validatedAt              DateTime?        @map("validated_at")
+  stagingExpiresAt         DateTime?        @map("staging_expires_at")
+  firstScanExhaustedAt     DateTime?        @map("first_scan_exhausted_at")
+  scanExhaustedAt          DateTime?        @map("scan_exhausted_at")
+  scanRecoveryDeadlineAt   DateTime?        @map("scan_recovery_deadline_at")
+  commitRecoveryStartedAt  DateTime?        @map("commit_recovery_started_at")
+  commitRecoveryDeadlineAt DateTime?        @map("commit_recovery_deadline_at")
+  firstCommittedAt         DateTime?        @map("first_committed_at")
+  rollbackDeadlineAt       DateTime?        @map("rollback_deadline_at")
+  completedAt              DateTime?        @map("completed_at")
+  failedPermanentAt        DateTime?        @map("failed_permanent_at")
+  partialFinalizedAt       DateTime?        @map("partial_finalized_at")
+  cleanedUpAt              DateTime?        @map("cleaned_up_at")
+  rolledBackAt             DateTime?        @map("rolled_back_at")
+  rolledBackByUserId       String?          @map("rolled_back_by_user_id") @db.Uuid
+  rollbackReason           String?          @map("rollback_reason")
+  sourceBlobExpiresAt      DateTime?        @map("source_blob_expires_at")
+  errorWorkbookExpiresAt   DateTime?        @map("error_workbook_expires_at")
+  sourceBlobPurgedAt       DateTime?        @map("source_blob_purged_at")
+  convertedXlsxPurgedAt    DateTime?        @map("converted_xlsx_purged_at")
+  errorWorkbookPurgedAt    DateTime?        @map("error_workbook_purged_at")
+  createdAt                DateTime         @default(now()) @map("created_at")
+  updatedAt                DateTime         @updatedAt @map("updated_at")
+
+  mapping         ImportMapping?           @relation(fields: [mappingId], references: [id])
+  rows            ImportRow[]
+  commitKeyClaims ImportCommitKeyHistory[]
+
+  @@index([status, createdAt], map: "idx_import_jobs_status_created")
+  @@index([departmentId, sectionId], map: "idx_import_jobs_scope")
+  @@map("import_jobs")
+}
+
+model ImportRow {
+  id                      String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId                   String                 @map("job_id") @db.Uuid
+  rowNumber               Int                    @map("row_number")
+  actionKind              ImportRowActionKind    @map("action_kind")
+  commitOutcome           ImportRowCommitOutcome @default(PENDING) @map("commit_outcome")
+  studentId               String?                @map("student_id") @db.Uuid
+  enrolmentId             String?                @map("enrolment_id") @db.Uuid
+  admissionNo             String                 @map("admission_no")
+  rollNoInSection         String                 @map("roll_no_in_section")
+  sectionId               String?                @map("section_id") @db.Uuid
+  departmentId            String?                @map("department_id") @db.Uuid
+  beforeSnapshotJson      Json?                  @map("before_snapshot_json")
+  afterSnapshotJson       Json?                  @map("after_snapshot_json")
+  issuesJson              Json?                  @map("issues_json")
+  formulaInjectionFlagged Boolean                @default(false) @map("formula_injection_flagged")
+  invitedUserId           String?                @map("invited_user_id") @db.Uuid
+  inviteStatus            String                 @default("NONE") @map("invite_status")
+  errorMessage            String?                @map("error_message")
+  createdAt               DateTime               @default(now()) @map("created_at")
+  updatedAt               DateTime               @updatedAt @map("updated_at")
+
+  job ImportJob @relation(fields: [jobId], references: [id])
+
+  @@unique([jobId, rowNumber], map: "uq_import_rows_job_row")
+  @@index([jobId, commitOutcome, rowNumber], map: "idx_import_rows_job_outcome")
+  @@map("import_rows")
+}
+
+model ImportCommitKeyHistory {
+  commitIdempotencyKey String   @id @map("commit_idempotency_key")
+  firstJobId           String   @map("first_job_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  firstJob ImportJob @relation(fields: [firstJobId], references: [id])
+
+  @@map("import_commit_key_history")
+}

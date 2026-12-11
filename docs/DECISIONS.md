@@ -105,6 +105,9 @@ Status values: `DEFAULT, not yet confirmed` | `CONFIRMED` | `SUPERSEDED`.
 | `qrcode` / `@types/qrcode` | `1.5.4` / `1.5.6` | QR data-URL generation for TOTP MFA enrolment. |
 | `nodemailer` / `@types/nodemailer` | `10.6.6` / `8.0.2` | SMTP email delivery adapter targeting Mailpit in development. |
 | `cookie-parser` / `@types/cookie-parser` | `1.4.7` / `1.4.10` | HttpOnly cookie parsing middleware for NestJS Express sessions. |
+| `exceljs` | `4.4.0` | Workbook `.xlsx` cell/sheet reading and M3 error-workbook Excel generation (`AGENTS.md`). |
+| `jszip` | `3.10.2` | Pre-parse OOXML ZIP archive-bomb, `vbaProject.bin` macro, and external-link inspection before ExcelJS opens workbooks (`M3`). |
+| `@types/multer` | `2.3.0` | TypeScript definitions for Express multipart file upload middleware in `apps/api` (`M3`). |
 
 ---
 
@@ -193,3 +196,29 @@ Every M2 item below retains status `PROPOSED, NOT YET CONFIRMED` / `DEFAULT, not
 | ID | Severity | Area | Description | Why it is safe for now | Target |
 |---|---|---|---|---|---|
 | KI-001 | **S4** (Low) | `pnpm install` / ESLint peer dependency | `apps/web` depends on `eslint-config-next@16.5.1`, which declares peer `eslint@^2 \|\| ^3 \|\| ^4 \|\| ^5 \|\| ^6 \|\| ^7 \|\| ^8 \|\| ^9`, while the root workspace installs `eslint@10.16.0` (causing an unmet peer-dependency warning during `pnpm install`). | Root `eslint.config.mjs` uses ESLint 10 flat config with `@eslint/js@10.0.1` and `typescript-eslint@8.75.0` directly rather than loading `eslint-config-next`. `pnpm lint` passes across all workspaces with exit code `0` and zero lint errors or warnings. Revisit if `eslint-config-next` adds `eslint@^10` support or Next-specific lint rules are imported later. | Track post-M0 |
+
+
+---
+
+### Milestone M3 Planning Approval Record (`PLAN-M3`)
+- **Date:** 2026-12-11
+- **Status:** **`PLAN-M3 APPROVED`** *(Owner planning approval and documentation closure only — does **not** authorize creating `m3-import`, committing, pushing, or starting M3 implementation; does **not** confirm `M3-DEC-01`–`M3-DEC-11`, `Q-07`, `Q-15`, `D-15`, or any existing `OPEN`, `DEFAULT`, or `PROPOSED` decision).*
+- **Scope:** Authorizes the reconciled 4-table additive M3 schema (`import_jobs`, `import_rows`, `import_mappings`, `import_commit_key_history`), 10 `SECURITY DEFINER` routines (`#42`–`#51`), fail-closed `MalwareScannerPort` contract (`Q-07` `OPEN`), import-only `StoragePort` scope (`Q-15` `OPEN`), `(303) ≺ (301)` + sorted `FOREACH` lock protocol (with M2/M3 cross-milestone lock-order inspection/testing explicitly pending), and `AT-M3-01`–`AT-M3-21` acceptance criteria as recorded in [docs/M3_PLAN.md](file:///e:/collegeattendance/antigravity-attendance/docs/M3_PLAN.md) and [docs/M3_SCHEMA_DESIGN.md](file:///e:/collegeattendance/antigravity-attendance/docs/M3_SCHEMA_DESIGN.md).
+
+## Proposed M3 Architecture & Policy Defaults (`PLAN-M3` — Pending Owner Confirmation)
+
+Every M3 item below retains status `PROPOSED, NOT YET CONFIRMED` / `DEFAULT, not yet confirmed` until explicitly confirmed by the owner.
+
+| ID | Topic | Proposed Default / Design | Status |
+|---|---|---|---|
+| **M3-DEC-01** | Import-only `StoragePort` extension | Extend `StoragePort` (`putObject`/`getObject`/`deleteObject`) and `LocalStorageAdapter` strictly for import uploads, temporary converted `.xlsx` files, and error workbooks; keep institution logo upload deferred (`Q-15`). | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-02** | Fail-closed `MalwareScannerPort` (`Q-07`) | Require configured, healthy `MalwareScannerPort` in production before parsing, LibreOffice conversion, or commit; fail closed otherwise; production scanner engine remains unselected (`Q-07`). | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-03** | Student-roster-only scope | Limit M3 to student roster imports; defer optional columns (`parent_email`, `admission_year`, `subgroup_code`) and faculty/subject imports. | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-04** | Preserved M2 identifiers (`Q-12`) | Preserve trimmed, case-preserving identifiers with leading zeros and existing M2 case-insensitive uniqueness; zero M2 DB modifications. | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-05** | `MAIN_ADMIN`-only opt-in invitations | Commit students/enrolments independently of `users`; invitations require explicit `MAIN_ADMIN` opt-in via M1 `UsersService` + `#49` inside `tx_invite` before email dispatch. | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-06** | Headless LibreOffice `.xls` conversion & re-validation | Convert `.xls` strictly via configured headless LibreOffice binary after raw scan; verify `converted_xlsx_sha256` + full OOXML security gates before parsing; zero fallback parsers. | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-07** | Whole-job rollback & `TX-A`/`TX-B` conflict durability | Roll back atomically in `TX-A` (`#50`); abort zero-write via `RollbackConflictAbortSentinel` on conflict and persist deduplicated `import.rollback_conflict` in `TX-B` (`409`). | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-08** | Operational TTLs, lifetime scan caps & internal `PARTIAL_FINALIZED` | Preserve `D-15` (`DEFAULT`: 90-day import files, 7-year audit logs); apply `24h` rollback window, `24h` `SCAN_RETRY_EXHAUSTED` window (`<=5` lifetime auto, `<=2` lifetime manual from `SCAN_RETRY_EXHAUSTED` only), `7d` uncommitted `staging_expires_at` (`validated_at + 7d` on `VALIDATED`), and immutable `7d` `commit_recovery_started_at + 7d` ceiling finalizing `PARTIAL_FAILED -> PARTIAL_FINALIZED` internally. | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-09** | `250`-row configurable commit batching | Execute M3 commit batches at `250` rows as initial benchmarkable baseline. | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-10** | Strict linked-account rollback protection | Apply Policy Choice 1 uniformly to `APPLIED_CREATE` and `APPLIED_UPDATE`: rereading `students.user_id IS NOT NULL` under `FOR UPDATE` (or any `invited_user_id IS NOT NULL`) aborts whole-job rollback `409` + `TX-B` conflict audit with zero academic-column exceptions. | `PROPOSED, NOT YET CONFIRMED` |
+| **M3-DEC-11** | Active reservation (`7d`) vs. permanent `import_commit_key_history` | Reserve `commit_key_reserved = true` for `7 days` (`commit_key_expires_at`) on `COMPLETED` for idempotent `200 OK` replays; enforce race-safe global key ownership forever via `import_commit_key_history` `PRIMARY KEY` + `(303)` (`#47`), blocking stale cross-job reuse (`409`). | `PROPOSED, NOT YET CONFIRMED` |

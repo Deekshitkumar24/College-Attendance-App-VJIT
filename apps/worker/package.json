@@ -16,7 +16,9 @@
     "@attendpro/shared": "workspace:*",
     "bullmq": "6.7.13",
     "dotenv": "18.0.10",
-    "ioredis": "6.1.1"
+    "exceljs": "4.4.0",
+    "ioredis": "6.1.1",
+    "jszip": "3.10.2"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
@@ -25,4 +27,3 @@
     "vitest": "5.1.2"
   }
 }
-

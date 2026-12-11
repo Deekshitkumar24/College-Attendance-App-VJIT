@@ -9,6 +9,18 @@ import { PermissionGuard } from './auth/permission.guard.js';
 import { ApiExceptionFilter } from './common/http-exception.filter.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
+import { ImportsController } from './imports/imports.controller.js';
+import { ImportsProcessorService } from './imports/imports.processor.js';
+import { ImportsQueueService } from './imports/imports.queue.js';
+import { ImportsService } from './imports/imports.service.js';
+import {
+  MALWARE_SCANNER_PORT,
+  createConfiguredMalwareScanner,
+} from './imports/malware-scanner.port.js';
+import {
+  LibreOfficeXlsConverterAdapter,
+  XLS_CONVERTER_PORT,
+} from './imports/xls-converter.port.js';
 import { MailService } from './notifications/mail.service.js';
 import { DatabaseModule } from './prisma/database.module.js';
 import { RateLimitService } from './redis/rate-limit.service.js';
@@ -38,6 +50,7 @@ import { UsersService } from './users/users.service.js';
     DepartmentsController,
     AcademicsController,
     StudentsController,
+    ImportsController,
   ],
   providers: [
     HealthService,
@@ -52,9 +65,20 @@ import { UsersService } from './users/users.service.js';
     DepartmentsService,
     AcademicsService,
     StudentsService,
+    ImportsQueueService,
+    ImportsProcessorService,
+    ImportsService,
     {
       provide: STORAGE_PORT,
       useFactory: () => new LocalStorageAdapter(),
+    },
+    {
+      provide: MALWARE_SCANNER_PORT,
+      useFactory: () => createConfiguredMalwareScanner(),
+    },
+    {
+      provide: XLS_CONVERTER_PORT,
+      useFactory: () => new LibreOfficeXlsConverterAdapter(),
     },
     {
       provide: APP_GUARD,

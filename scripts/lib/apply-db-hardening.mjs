@@ -74,6 +74,26 @@ const M2_TRIGGER_SIGNATURES = [
   'public.trg_validate_delegate_grant()',
 ];
 
+const M3_TABLES = [
+  'import_mappings',
+  'import_jobs',
+  'import_rows',
+  'import_commit_key_history',
+];
+
+const M3_CALLABLE_SIGNATURES = [
+  'public.app_import_caller_can_access_job(uuid)',
+  'public.app_import_create_or_dedup_upload(uuid, uuid, uuid, text, text, text, text, text, text)',
+  'public.app_import_record_scan_outcome(uuid, text, text, text, text)',
+  'public.app_import_request_manual_rescan(uuid, text)',
+  'public.app_import_finalize_validation(uuid, text, text, text, text, jsonb, boolean, text, text)',
+  'public.app_import_claim_commit_key(uuid, text, text, integer)',
+  'public.app_import_commit_batch(uuid, text, uuid[], text)',
+  'public.app_import_mark_invites_provisioned(uuid, text, jsonb, text)',
+  'public.app_import_rollback_job(uuid, text, text)',
+  'public.app_import_janitor_step(uuid, text, jsonb, text)',
+];
+
 const M1_DEFINER_SIGNATURES = [
   'public.app_caller_user_id()',
   'public.app_caller_active_role()',
@@ -187,6 +207,49 @@ export async function applyPostMigrationHardening(dbClient, { appUser, dbName })
   for (const sig of M2_TRIGGER_SIGNATURES) {
     await dbClient.query(
       `DO $$ BEGIN IF to_regprocedure('${sig}') IS NOT NULL THEN REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC, "${appUser}"; END IF; END $$;`,
+    );
+  }
+
+  // 5. Apply M3 exact least-privilege table & routine grants (only if M3 tables exist)
+  for (const tbl of M3_TABLES) {
+    await dbClient.query(
+      `DO $$ BEGIN
+         IF to_regclass('public.${tbl}') IS NOT NULL THEN
+           REVOKE ALL ON public.${tbl} FROM PUBLIC, "${appUser}";
+           REVOKE DELETE, TRUNCATE, TRIGGER, REFERENCES ON public.${tbl} FROM PUBLIC, "${appUser}", "attendpro_rls_definer";
+         END IF;
+       END $$;`,
+    );
+  }
+
+  await dbClient.query(
+    `DO $$ BEGIN IF to_regclass('public.import_jobs') IS NOT NULL THEN GRANT SELECT ON public.import_jobs TO "${appUser}"; END IF; END $$;`,
+  );
+  await dbClient.query(
+    `DO $$ BEGIN IF to_regclass('public.import_rows') IS NOT NULL THEN GRANT SELECT ON public.import_rows TO "${appUser}"; END IF; END $$;`,
+  );
+  await dbClient.query(
+    `DO $$ BEGIN IF to_regclass('public.import_commit_key_history') IS NOT NULL THEN GRANT SELECT ON public.import_commit_key_history TO "${appUser}"; END IF; END $$;`,
+  );
+  await dbClient.query(
+    `DO $$ BEGIN IF to_regclass('public.import_mappings') IS NOT NULL THEN GRANT SELECT, INSERT, UPDATE ("template_name", "mapping_version", "column_map_json", "archived_at", "updated_by_user_id", "updated_at") ON public.import_mappings TO "${appUser}"; END IF; END $$;`,
+  );
+
+  // M3 attendpro_rls_definer minimal privileges on M3 tables & M3-created entity cleanup (never granted to attendpro_app)
+  await dbClient.query(
+    `DO $$ BEGIN
+       IF to_regclass('public.import_jobs') IS NOT NULL THEN
+         GRANT SELECT, INSERT, UPDATE ON public.import_jobs, public.import_rows TO "attendpro_rls_definer";
+         GRANT SELECT ON public.import_mappings, public.departments, public.sections, public.department_delegates TO "attendpro_rls_definer";
+         GRANT SELECT, INSERT ON public.import_commit_key_history TO "attendpro_rls_definer";
+         GRANT SELECT, INSERT, UPDATE, DELETE ON public.students, public.student_enrolments, public.student_parent_contacts TO "attendpro_rls_definer";
+       END IF;
+     END $$;`,
+  );
+
+  for (const sig of M3_CALLABLE_SIGNATURES) {
+    await dbClient.query(
+      `DO $$ BEGIN IF to_regprocedure('${sig}') IS NOT NULL THEN REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC; GRANT EXECUTE ON FUNCTION ${sig} TO "${appUser}"; END IF; END $$;`,
     );
   }
 }
